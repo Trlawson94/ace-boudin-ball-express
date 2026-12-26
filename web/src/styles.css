@@ -21,7 +21,7 @@
 .figma-tile{display:flex;align-items:flex-end;justify-content:flex-start;position:relative;isolation:isolate;min-height:199px;width:100%;text-align:left;padding:12px;border-radius:7px;background:#171717;border:1px solid #ffffff26;color:#fff;overflow:hidden}
 .figma-tile:after{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(transparent,var(--ace-orange));z-index:-1;pointer-events:none}
 .figma-tile[aria-pressed=true]{border-color:#ffb89180;box-shadow:0 6px 60px -20px var(--ace-orange)}
-.figma-tile h3{font:700 16px/1.2 var(--ace-inter);margin:0;overflow-wrap:anywhere}
+.figma-product-name{font:700 16px/1.2 var(--ace-inter);margin:0;overflow-wrap:anywhere}
 .figma-photo-pending{position:absolute;top:12px;left:12px;right:12px;font:400 11px/1.4 var(--ace-mono);color:#ddd}
 .figma-price{font:700 12px/1.5 var(--ace-mono);margin:0;color:white}
 .figma-meta{font-size:12px;color:#e8e8e8;margin:0}
@@ -32,3 +32,5 @@
 .figma-menu .error{color:#831c0c}.figma-menu .figma-status{font-size:13px;margin:0}
 @media(max-width:760px){.figma-menu{padding:16px 10px;min-height:0}.figma-shell{padding:24px 20px;min-height:0}.figma-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.figma-controls,.figma-categories{justify-content:flex-start;max-width:none}.figma-heading{flex-direction:column}.figma-menu h1{font-size:36px}}
 @media(max-width:380px){.figma-grid{grid-template-columns:1fr}.figma-shell{padding:20px 14px}.figma-tile{min-height:170px}.figma-actions{justify-content:stretch}.figma-next{width:100%}}
+
+.figma-product-name{position:relative;text-shadow:0 1px 4px #000,0 1px 2px #000}.figma-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px;border:1px solid #ffffff26;border-radius:7px}.figma-selection p{margin:0;font-size:14px}.figma-tile:disabled{opacity:1;cursor:not-allowed}.figma-tile:disabled .figma-product-name{color:#fff}.figma-menu .basket .primary{background:#ff5b00;color:#000}.figma-menu .basket .primary:hover:not(:disabled){background:#ffb891}
