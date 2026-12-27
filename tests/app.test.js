@@ -47,6 +47,8 @@ test('SMS demo draft replacement, expiry and opt-out audit',async()=>{const x=aw
  assert.match((await send('CONFIRM '+first)).data,/does not match/);x.app.db.prepare('UPDATE sms_drafts SET expires=0').run();assert.match((await send('CONFIRM '+second)).data,/No active quote/);
  const third=code(await send('ORDER 1 classic'));x.app.db.prepare("UPDATE sms_drafts SET quote='{}'").run();assert.match((await send('CONFIRM '+third)).data,/price changed/);
  const fourth=code(await send('ORDER 1 classic'));assert.match((await send('CLEAR')).data,/Draft cleared/);assert.match((await send('CONFIRM '+fourth)).data,/No active quote/);
+ // Advance the rolling-window fixture without sleeping.
+ x.app.db.prepare("UPDATE inbound SET created='2000-01-01T00:00:00.000Z'").run();
  const fifth=code(await send('ORDER 1 classic'));const reply=await send('CONFIRM '+fifth);const token=reply.data.match(/order=([0-9a-f]{48})/)[1];assert.match((await x.post('/api/resume',{token})).data.url,/demoPay=1/);
  await send('STOP',{OptOutType:'STOP'});assert.ok(x.app.db.prepare('SELECT 1 FROM optouts WHERE phone=?').get(From));assert.equal(x.app.db.prepare('SELECT COUNT(*) n FROM orders').get().n,1);
  }finally{await x.app.close();}});
