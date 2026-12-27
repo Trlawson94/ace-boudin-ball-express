@@ -14,6 +14,16 @@ test('protected kitchen dashboard, shared intake controls, fulfillment and audit
   const id=menu.find(m=>m.available!==false).id,settings={address:'',hours:'',instructions:'',acceptingOrders:true,disabledItems:[id]};
   assert.equal((await req('/api/admin/settings',settings,token)).status,403);
   assert.equal((await req('/api/admin/settings',settings,cfg.admin)).status,200);
+  const located={...settings,address:'Fixture pickup entrance',mapPin:{latitude:0,longitude:-95}};
+  assert.equal((await req('/api/admin/settings',located,token)).status,403);
+  assert.equal((await req('/api/admin/settings',{...located,mapPin:{latitude:91,longitude:-95}},cfg.admin)).status,400);
+  assert.equal((await req('/api/admin/settings',located,cfg.admin)).status,200);
+  assert.deepEqual((await req('/api/menu')).data.pickup.mapPin,located.mapPin);
+  const {mapPin,...olderClient}=located;
+  assert.equal((await req('/api/admin/settings',olderClient,cfg.admin)).status,200);
+  assert.deepEqual((await req('/api/menu')).data.pickup.mapPin,mapPin);
+  assert.equal((await req('/api/admin/settings',settings,cfg.admin)).status,200);
+  assert.equal((await req('/api/menu')).data.pickup.mapPin,undefined);
   assert.equal((await req('/api/quote',{items:[{id,qty:1}]})).status,409);
   assert.equal((await req('/api/admin/settings',{...settings,disabledItems:[]},cfg.admin)).status,200);
   const r=await fetch(base+'/api/checkout',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':'fixture-request'},body:JSON.stringify({items:[{id,qty:1}],contact:{email:'fixture@example.invalid'}})});

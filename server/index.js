@@ -99,7 +99,7 @@ export function createApp(cfg,overrides={}){
  }
 
  const limits=new Map();function throttle(req){const k=req.socket.remoteAddress||'unknown',t=Date.now();let a=limits.get(k);if(!a||t-a.start>60000)a={start:t,n:0};if(++a.n>90)fail('Too many requests',429);limits.set(k,a);if(limits.size>10000)for(const [k,v] of limits)if(t-v.start>60000)limits.delete(k);}
- async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const u=new URL(req.url,'http://local'),p=u.pathname,m=req.method;
+ async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://www.openstreetmap.org/export/embed.html; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const u=new URL(req.url,'http://local'),p=u.pathname,m=req.method;
  try{if(p.startsWith('/api/')&&!p.includes('/webhooks/'))throttle(req);
   if(m==='GET'&&p==='/api/ready'){try{db.prepare('SELECT 1 AS ready').get();return json(res,200,{ready:true});}catch{return json(res,503,{ready:false});}}
   if(m==='GET'&&p==='/api/menu')return json(res,200,{items:catalog(),demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});

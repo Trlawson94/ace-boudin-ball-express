@@ -47,6 +47,37 @@
 .figma-selector-card[aria-pressed=true]{border-color:#ffb89160;box-shadow:inset 0 0 22px #ff6a003d}
 .figma-selector-card:disabled{opacity:1}
 .figma-selector-card img{position:absolute;inset:50% auto auto 50%;translate:-50% -50%;width:70px;height:70px;object-fit:contain;filter:invert(1);opacity:.64}
+.figma-food{--food-inset:43.75%;--food-card:min(30vw,297px)}
+.figma-food .figma-shell{position:static;margin-left:39.2%;padding:132px 46px 28px 36px}
+.figma-food-heading h1 strong{font-weight:700}
+.figma-food-rail{
+ position:absolute;inset-inline:0;top:282px;display:flex;gap:5px;
+ overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;
+ padding:12px max(0px,calc(100% - var(--food-inset) - var(--food-card))) 20px 0;
+ padding-inline-start:var(--food-inset);
+ scroll-padding-inline-start:var(--food-inset);scroll-snap-type:x mandatory;scrollbar-width:none;
+}
+.figma-food-rail::-webkit-scrollbar{display:none}
+.figma-food-card{
+ flex:0 0 var(--food-card);scroll-snap-align:start;position:relative;isolation:isolate;
+ display:flex;align-items:flex-end;min-height:257px;padding:12px 20px;
+ border:1px solid #ffffff26;border-radius:8px;background:#101010;color:#a0a0a0;
+ text-align:left;font:400 22px/1.22 var(--ace-inter);overflow:hidden;scale:.89;
+}
+.figma-food-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;pointer-events:none;filter:brightness(.52)}
+.figma-food-card[data-category=Wings] img{object-position:center 65%}
+.figma-food-card[aria-checked=true]{scale:1;color:#fff;font-weight:700;border-color:#ffb89160;box-shadow:0 6px 36px -16px #ff5b00}
+.figma-food-card[aria-checked=true] img{filter:none}
+.figma-food-card[aria-checked=true]::after{content:"";position:absolute;inset:53% 0 0;background:linear-gradient(transparent,#e65200e8);z-index:-1}
+.figma-food-nav{display:flex;gap:8px}
+.figma-food-nav button{min-width:44px;min-height:44px;border:1px solid #ffffff40;border-radius:22px;background:#101010;color:#fff;font-size:24px;line-height:1}
+.figma-location .figma-shell{margin-left:24.1%;padding:34px 59px 28px 32px}
+.figma-location h1{font-weight:700}
+.figma-location-content{display:grid;gap:12px}
+.figma-location-map{display:block;width:100%;height:clamp(260px,43vw,405px);border:0;border-radius:7px;background:#171717}
+.figma-location-details p{margin:0}
+.figma-directions,.figma-back-link{color:var(--ace-peach);text-decoration:underline}
+.figma-back-link{background:none;border:0;padding:10px 0}
 .figma-footer-link{border:0;padding:0;background:none;color:inherit;font:inherit;text-decoration:underline}
 .figma-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:16px}
 .figma-sample{background:transparent;border-color:#ffffff26}
@@ -87,6 +118,7 @@
 @media(min-width:761px){
  .figma-heading,.figma-actions,.figma-menu .basket{margin-right:55px}
  .figma-menu{background-size:54.2% 694px;background-position:left top}
+ .figma-food .figma-actions{margin-right:13px}
  .figma-selector{padding-right:15px}
  .figma-selector .figma-shell{border-radius:20px;padding-right:32px}
  .figma-selector .figma-actions{margin-right:13px}
@@ -111,9 +143,16 @@
  .figma-selector-grid{gap:12px;margin-top:8px}
  .figma-selector-card{min-height:175px;padding:14px;font-size:16px;border-radius:18px}
  .figma-selector-card img{width:56px;height:56px}
+ .figma-food{--food-inset:max(10px,calc((100% - var(--food-card)) / 2));--food-card:min(70vw,270px)}
+ .figma-food .figma-shell{margin-left:0;padding:24px 20px;gap:16px}
+ .figma-food-rail{position:static;margin-inline:-20px;gap:11px}
+ .figma-food-card{min-height:218px;padding:12px;font-size:19px}
+ .figma-location .figma-shell{margin-left:0;padding:24px 20px}
 }
 
 @media(prefers-reduced-motion:no-preference){
+ .figma-food-card{transition:scale 240ms ease,box-shadow 240ms ease}
+ .figma-food-card img{transition:filter 240ms ease}
  .figma-grid,.customer-flow .checkout-grid,.figma-dialog[open]{
   animation:ace-panel-in 280ms cubic-bezier(.2,.65,.3,1);
  }
