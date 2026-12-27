@@ -1,0 +1,8 @@
+# Start here — Codex
+Repository: https://github.com/Trlawson94/ace-boudin-ball-express. Checkout latest develop after CORE-00 documentation review; application baseline e1470a26bbeb428965ab8f96264410d2668ab6f2. Do not use original ZIP or main as current implementation. Read root AGENTS.md, README.md, ARCHITECTURE.md, INTEGRATION-REGISTER.md, REFINEMENT-BACKLOG.md, DEPLOYMENT.md and workstream evidence.
+ 
+Mission: guest-first pickup web/SMS ordering, order-associated Stripe invoices, transactional communications, unified kitchen dashboard and Aiven target. Seven foundations integrated, not production ready. Exact Figma parity remains outstanding: https://www.figma.com/design/OUKwKyroVS1WWuS94J5nj2/Untitled?node-id=1-2&t=v3uNh0tV7gCtXuR8-0.
+ 
+First task: create scoped branch from latest develop, run local demo with Node 22.16 or compatible version, npm run check, npm test, HTTP smoke covering web/SMS quote, consent, demo payment, private tracking, staff fulfillment and notifications; record failures and fix. Then browser screenshots and Figma parity. Do not assume historical test passes apply to this tree. DB-06 and OPS-07 reported isolated SQLite/mock checks only; actual PG, final HTTP/browser/regression, provider sandbox and production acceptance outstanding. Earlier UI browser smoke succeeded on older SHA only. See QA.md for historical evidence.
+ 
+Follow prioritized backlog; request missing business decisions. No secrets, real PII, live payments/messages, paid infrastructure or deployment without explicit authorization. Preserve main and existing feature branches. Report changed files, commit, PR, tests actually run, blockers and security implications.
