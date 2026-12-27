@@ -1,9 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDb} from '../server/db.js';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {createNotificationQueue} from '../server/notification-queue.js';
-import {generateKeyPairSync,sign} from 'node:crypto';
-import {sendGridVerify} from '../server/providers.js';
+import {generateKeyPairSync,sign,createHmac} from 'node:crypto';
+import {sendGridVerify,sendNotification,twilioVerify} from '../server/providers.js';
 
 const orderId='12345678-1234-1234-1234-123456789abc';
 const phone='+17135550123';
@@ -60,4 +64,36 @@ test('SendGrid verifies signed raw bytes and rejects altered data or stale times
  assert.equal(sendGridVerify(raw,ts,signature,key,now),true);
  assert.equal(sendGridVerify(Buffer.from('[]'),ts,signature,key,now),false);
  assert.equal(sendGridVerify(raw,ts,signature,key,now+601000),false);
+});
+test('paid notices require verified matching evidence and are suppressed on a hold',async()=>{
+ const x=fixture();try{x.db.prepare("UPDATE orders SET status='paid',session='cs_test'").run();x.q.enqueue(x.order(),'paid');await x.q.drain();assert.equal(x.rows()[0].state,'suppressed');
+ x.db.prepare('INSERT INTO payment_evidence VALUES(?,?,?,?,?,?,?,?)').run(orderId,'cs_test','pi_test','in_test',1000,'usd','evt_test','2026-01-01');
+ x.db.prepare("UPDATE orders SET status='ready'").run();x.q.enqueue(x.order(),'ready');x.db.prepare('INSERT INTO stripe_charge_evidence VALUES(?,?,?,?,?,?,?)').run('ch_test','pi_test',1000,'usd',null,100,'evt_refund');
+ await x.q.drain();assert.equal(x.rows().find(n=>n.kind==='ready').state,'suppressed');
+ x.q.enqueue(x.order(),'refund_hold');await x.q.drain();assert.equal(x.rows().find(n=>n.kind==='refund_hold').state,'accepted');
+ }finally{x.db.close();}
+});
+test('additive migration retains legacy records and never blindly resends old attempts',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ace-msg-')),path=join(dir,'legacy.sqlite');
+ try{const old=new DatabaseSync(path);old.exec(`CREATE TABLE orders(id TEXT PRIMARY KEY,token TEXT UNIQUE NOT NULL,request_key TEXT UNIQUE NOT NULL,payload TEXT NOT NULL,status TEXT NOT NULL,session TEXT UNIQUE,invoice TEXT,created TEXT NOT NULL,updated TEXT NOT NULL);
+ CREATE TABLE outbox(id INTEGER PRIMARY KEY,order_id TEXT NOT NULL REFERENCES orders(id),channel TEXT NOT NULL,kind TEXT NOT NULL,destination TEXT NOT NULL,message TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,last_error TEXT,UNIQUE(order_id,channel,kind));`);
+ old.prepare('INSERT INTO orders(id,token,request_key,payload,status,created,updated) VALUES(?,?,?,?,?,?,?)').run(orderId,'legacy-token','legacy-key','{}','paid','2026-01-01','2026-01-01');
+ const insert=old.prepare('INSERT INTO outbox(order_id,channel,kind,destination,message,state,attempts) VALUES(?,?,?,?,?,?,?)');insert.run(orderId,'email','paid','test@example.test','legacy','sent',1);insert.run(orderId,'email','ready','test@example.test','legacy','pending',1);old.close();
+ const db=openDb(path);try{assert.deepEqual(db.prepare('SELECT state FROM outbox ORDER BY id').all().map(r=>r.state),['sent','uncertain']);assert.equal(db.prepare('SELECT COUNT(*) n FROM outbox').get().n,2);}finally{db.close();}
+ const reopened=openDb(path);try{assert.equal(reopened.prepare('SELECT COUNT(*) n FROM outbox').get().n,2);}finally{reopened.close();}
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('provider requests carry opaque attempt IDs, disable email tracking, and capture acceptance IDs',async()=>{
+ const original=globalThis.fetch,calls=[];const sid='SM'+'1'.repeat(32),key='12345678-1234-1234-1234-123456789abc';
+ globalThis.fetch=async(url,options)=>{calls.push({url,options});return url.includes('twilio.com')?new Response(JSON.stringify({sid}),{status:201}):new Response(null,{status:202,headers:{'x-message-id':'email-test'}});};
+ try{const cfg={demo:false,publicUrl:'https://example.test',twilioSid:'ACfake',twilioToken:'fake',twilioFrom:phone,emailKey:'fake',emailFrom:'sender@example.test'};
+ const n={attempt_key:key,destination:phone,message:'test only',subject:'test',channel:'sms'};
+ assert.equal((await sendNotification(cfg,n)).providerId,sid);
+ const callback=calls[0].options.body.get('StatusCallback');assert.equal(callback,'https://example.test/api/webhooks/sms-status?attempt='+key);
+ const params={MessageSid:sid,MessageStatus:'delivered'},sig=createHmac('sha1',cfg.twilioToken).update(callback+Object.keys(params).sort().map(k=>k+params[k]).join('')).digest('base64');
+ assert.equal(twilioVerify(callback,params,sig,cfg.twilioToken),true);assert.equal(twilioVerify(callback+'x',params,sig,cfg.twilioToken),false);
+ assert.equal((await sendNotification(cfg,{...n,channel:'email',destination:'test@example.test'})).providerId,'email-test');
+ const body=JSON.parse(calls[1].options.body);assert.deepEqual(body.personalizations[0].custom_args,{notification_attempt:key});assert.equal(body.tracking_settings.click_tracking.enable,false);assert.equal(body.tracking_settings.open_tracking.enable,false);
+ await sendNotification({...cfg,demo:true},n);assert.equal(calls.length,2);
+ }finally{globalThis.fetch=original;}
 });

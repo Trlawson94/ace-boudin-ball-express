@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { renderNotification, eligibleChannels, failureDisposition } from '../server/notifications.js';
 const id = '12345678-1234-1234-1234-123456789abc';
 const link = 'https://example.test/?order=private-test-token';
-test('all seven transactional templates are distinct and include private tracking', () => {
-  const kinds = ['order_confirmed', 'paid', 'preparing', 'ready', 'completed', 'cancelled', 'refunded'];
+test('all ten transactional templates are distinct and include private tracking', () => {
+  const kinds = ['order_confirmed', 'paid', 'preparing', 'ready', 'completed', 'cancelled', 'refunded', 'payment_failed', 'invoice_available', 'refund_hold'];
   const messages = kinds.map(kind => renderNotification(kind, id, link));
   assert.equal(new Set(messages.map(m => m.subject)).size, kinds.length);
   for (const m of messages) {
