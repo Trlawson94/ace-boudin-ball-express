@@ -36,7 +36,29 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.get_by_role('heading',name='Full Menu')).to_be_visible()
                 product=page.get_by_role('button',name='Select The ACE Classic')
                 expect(product).to_be_visible()
+                page.wait_for_function("""() => {
+                  const images = [...document.querySelectorAll('.figma-grid img')];
+                  return images.length === 4 && images.every(image => image.complete && image.naturalWidth > 0);
+                }""")
+                assert page.evaluate("""async () => {
+                  await document.fonts.load('400 42px Inter');
+                  await document.fonts.load('700 12px "IBM Plex Mono"');
+                  return [...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded') &&
+                         [...document.fonts].some(font => font.family.replaceAll('"', '') === 'IBM Plex Mono' && font.status === 'loaded');
+                }""")
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                if width==1006:
+                    page.get_by_role('button',name='Browse menu options').click()
+                    expect(page.get_by_role('heading',name='Choose your selector')).to_be_focused()
+                    expect(page.get_by_role('button',name='Daily Specials — not available')).to_be_disabled()
+                    page.wait_for_function("""() => {
+                      const icons = [...document.querySelectorAll('.figma-selector-card img')];
+                      return icons.length === 2 && icons.every(icon => icon.complete && icon.naturalWidth > 0);
+                    }""")
+                    capture(page,width,height,'menu-selector',frame=True)
+                    page.get_by_role('button',name='Next ›').click()
+                    expect(page.get_by_role('heading',name='Full Menu')).to_be_focused()
+                    page.get_by_role('heading',name='Full Menu').blur()
                 capture(page,width,height,'menu-frame',frame=True)
                 capture(page,width,height,'menu-page')
                 cart=page.get_by_role('button',name='Cart (0)',exact=True)
@@ -48,8 +70,21 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.get_by_role('heading',name='The good stuff.')).to_be_focused()
                 expect(cart).to_have_attribute('aria-controls','basket')
                 page.get_by_role('button',name='Combos & Platters',exact=True).click()
-                expect(page.get_by_role('button',name='High Roller Platter — not available to order')).to_be_disabled()
+                platter=page.get_by_role('button',name='Preview High Roller Platter')
+                expect(platter).to_be_enabled()
                 capture(page,width,height,'combos-frame',frame=True)
+                platter.click()
+                expect(page.get_by_role('heading',name='High Roller Platter (Combos & Platters)')).to_be_focused()
+                expect(page.get_by_role('button',name='Add to Cart',exact=True)).to_be_disabled()
+                capture(page,width,height,'platter-detail',frame=True)
+                page.get_by_role('button',name='By The BALL',exact=True).click()
+                capture(page,width,height,'by-the-ball',frame=True)
+                page.get_by_role('button',name='Preview By The Ball (1 ct.)',exact=True).click()
+                capture(page,width,height,'ball-detail',frame=True)
+                page.get_by_role('button',name='Scarlet-Fire',exact=True).click()
+                expect(page.get_by_role('button',name='Scarlet-Fire',exact=True)).to_have_attribute('aria-pressed','true')
+                expect(page.get_by_role('button',name='Add to Cart',exact=True)).to_be_disabled()
+                expect(page.get_by_role('button',name='Cart (0)',exact=True)).to_be_visible()
                 page.get_by_role('button',name='Signature Balls',exact=True).click()
                 product.focus()
                 page.keyboard.press('Space')
