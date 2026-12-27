@@ -64,7 +64,7 @@ export function createApp(cfg,overrides={}){
    if(event.type==='invoice.paid'&&invoiceSession){
     const r=byId(s.metadata.order_id),prior=r&&evidence(r.id),invoice=stripeId(s.id,'in_');
     if(!prior||!matches(r,invoiceSession)||stripeId(invoiceSession.payment_intent,'pi_')!==prior.intent_id||!invoice||stripeId(invoiceSession.invoice,'in_')!==invoice||s.amount_paid!==prior.amount||s.currency!==prior.currency||prior.invoice_id&&prior.invoice_id!==invoice)fail('Invoice does not match verified checkout',409);
-    orderId=r.id;recordCustomer(db,r,invoiceSession);db.prepare('UPDATE payment_evidence SET invoice_id=? WHERE order_id=?').run(invoice,r.id);
+    orderId=r.id;recordCustomer(db,r,invoiceSession);recordCustomer(db,r,s);db.prepare('UPDATE payment_evidence SET invoice_id=? WHERE order_id=?').run(invoice,r.id);
     db.prepare('UPDATE orders SET invoice=?,updated=? WHERE id=?').run(invoice,now(),r.id);
    }
    if(['checkout.session.expired','checkout.session.async_payment_failed'].includes(event.type)){
@@ -99,7 +99,7 @@ export function createApp(cfg,overrides={}){
  try{if(p.startsWith('/api/')&&!p.includes('/webhooks/'))throttle(req);
   if(m==='GET'&&p==='/api/menu')return json(res,200,{items:menu,demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});
   if(m==='POST'&&p==='/api/quote'){const input=await body(req);return json(res,200,reviewQuote(input.items,cfg.taxBps));}
-  if(m==='POST'&&p==='/api/checkout'){const input=await body(req);const r=await createOrder(input,req.headers['idempotency-key']);const c=r.status==='awaiting_payment'?await checkout(r):{url:link(r)};return json(res,200,{...c,token:r.token,order:view(byId(r.id))});}
+  if(m==='POST'&&p==='/api/checkout'){const input=await body(req);const r=await createOrder(input,req.headers['idempotency-key']);const c=r.status==='awaiting_payment'&&!evidence(r.id)?await checkout(r):{url:link(r)};return json(res,200,{...c,token:r.token,order:view(byId(r.id))});}
   if(m==='GET'&&p.startsWith('/api/orders/')){const r=byToken(p.slice(12));if(!r)fail('Order not found',404);return json(res,200,view(r));}
   if(m==='POST'&&p==='/api/invoice'){const b=await body(req),r=byToken(b.token);if(!r||cfg.demo)fail('Invoice not found',404);const e=evidence(r.id);if(!e?.invoice_id)fail('Invoice is not available yet',409);const inv=await getInvoice(cfg,e.invoice_id);const customer=db.prepare('SELECT customer_id FROM stripe_payment_customer WHERE order_id=?').get(r.id)?.customer_id;if(inv.id!==e.invoice_id||inv.metadata?.order_id!==r.id||inv.status!=='paid'||inv.amount_paid!==e.amount||inv.currency!==e.currency||(customer&&stripeId(inv.customer,'cus_')!==customer))fail('Invoice does not match order',409);const url=hostedInvoiceUrl(inv);if(!url)fail('Invoice link is not available yet',409);return json(res,200,{url});}
   if(m==='POST'&&p==='/api/resume'){const b=await body(req),r=byToken(b.token);if(!r)fail('Order not found',404);return json(res,200,await checkout(r));}
