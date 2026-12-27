@@ -1,0 +1,8 @@
+# Deployment preparation — not authorized for production
+Start locally with Node >=22.13 (22.16 historically tested), npm start, http://localhost:3000 and /admin. Default demo SQLite requires no npm install; use fake contacts and demo payment. Run npm run check and npm test; optional Python Playwright browser smoke. Never use live keys for these tests.
+ 
+For disposable PostgreSQL install optional pg dependency with npm install and psql client. Configure DB_ENGINE=postgres, ACE_DB_TARGET=local, loopback and ace_test_* or ace_dev_* database; use dedicated credentials. npm run db:migrate applies schema through version 3; repeat to verify. npm run db:test only on disposable ace_test_* DB. GET /api/ready should return 200 when ready. See DB-06.md and OPS-07.md. Actual execution is outstanding.
+ 
+Aiven: approved instance only, ACE_DB_TARGET=aiven, DNS hostname, PGSSLMODE=verify-full, PGSSLROOTCERT outside repository, separate migration/runtime roles. Remote migration flag only during approved window; remove afterwards. No automatic fallback. Back up and rehearse restore; no destructive changes.
+ 
+Before live mode: approved catalog/tax/pickup, HTTPS PUBLIC_URL, strong admin and staff credentials, PostgreSQL, secret manager, Stripe/Twilio/SendGrid configured per workstream docs, authenticated webhook endpoints and callback keys. Keep demo endpoints unavailable in live mode. Validate reverse proxy URL/signatures, monitoring, abuse controls, backup/rollback and release gates. Do not set CATALOG_APPROVED=true or enable live intake without owner approval. No production acceptance or deployment performed.
