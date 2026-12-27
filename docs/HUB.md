@@ -16,3 +16,6 @@ Canonical project name: Ace Boudin Ball Express. This chat is the coordination h
 Feature chat handoff template: workstream ID; goal; decisions made; files touched; API changes; acceptance tests; actual outcomes; blockers; dependency/next action. Use root AGENTS.md to orient Codex. No cross-chat automation or GitHub repository creation was performed for this zip.
 
 Initial decisions: single-kitchen pickup; no customer login; hosted Stripe Checkout instead of self-hosted card inputs; fixed-order status progression; structured SMS grammar; SQLite local; Twilio/SendGrid assumed; illustrative branding and catalog. Unconfirmed: exact menu/variants/prices, brand assets, location and kitchen pickup constraints, business tax, notification sender, deployment target and staff access policy.
+
+## Current status (supersedes initial ZIP notes)
+All seven foundations merged into develop at e1470a26bbeb428965ab8f96264410d2668ab6f2. See INTEGRATION-REGISTER.md and CODEX-HANDOFF.md. QA-08 release gates remain open; exact Figma parity and production business configuration remain outstanding.
