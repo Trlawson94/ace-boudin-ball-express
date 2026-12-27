@@ -19,7 +19,7 @@ npm test
 python tests/browser.py
 ```
 
-Set `CHROMIUM_PATH` if Chromium is not `/usr/bin/chromium`. Initial browser navigation was blocked; an older UI-only CI smoke subsequently passed. The final integrated tree has not been browser-tested.
+Set `CHROMIUM_PATH` if Chromium is not `/usr/bin/chromium`. See [QA evidence](docs/QA.md) for the integrated SQLite smoke results and remaining release checks.
 
 ## Implemented
 
