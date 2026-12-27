@@ -1,3 +1,5 @@
+# Historical evidence — not final integrated acceptance
+
 # QA evidence — v0.1.0
 
 Environment: Node 22.16.0, local SQLite in memory; no live provider keys. Automated provider HTTP lifecycle tests use fake adapters and locally generated signed webhooks, not Stripe/Twilio sandbox traffic.
@@ -19,3 +21,6 @@ Tests cover authoritative price & tax, duplicate SKU normalization, malformed qu
 - Test real Twilio opt-out/help registration, message delivery status, phone-only contact behavior with Stripe, valid email deliverability, consent audit and contact ownership/rate-limit abuse. Provider messaging can duplicate if crash happens after send and before local success commit. Add production queue, retry backoff, dead-letter review and delivery callbacks.
 - SQLite is single-process only; migrate to Aiven PostgreSQL if deploying multiple processes; add backup/restore, data retention, privacy review, encryption, observability, production secrets management, robust staff identity and audit logs. Staff token is coarse prototype access, no per-person attribution.
 - Confirm actual pickup location, hours, capacity, allergens, tax, cancellation/refund policies, local business requirements. No customer-facing contact details or pickup address were supplied. Add order expiration, refund/cancellation handling, inventory/capacity controls, monitoring and deployment rollback before accepting live payments.
+
+## CORE-00 final integration status
+Application baseline e1470a26bbeb428965ab8f96264410d2668ab6f2. Earlier UI CI browser smoke passed at 433ccc7d4c9e7f344c89e9ca336463a59346ec64 (run 52035559857); not the final tree. DB-06 reported 6/6 focused tests; MSG-05 reported 14/14 focused tests; OPS-07 reported isolated SQLite/mock checks, not full HTTP tests. See workstream evidence. Final npm check/test, HTTP/browser, real PostgreSQL, sandbox providers, regression, CI/CD and production acceptance outstanding. Earlier release-gate descriptions reflect initial prototype; current implemented features and remaining gaps are in ARCHITECTURE.md and REFINEMENT-BACKLOG.md.
