@@ -36,6 +36,6 @@ test('retry preserves snapshot across tax changes, reordering and paid redirect;
  }finally{await x.app.close();}
 });
 test('provider failure leaves one unpaid order and same-key retry recovers it',async()=>{
- let calls=0;const x=await setup({stripeCreate:async(c,o)=>{if(++calls===1)throw Error('simulated provider failure');return {id:'cs_'+o.id,url:'https://checkout.example.test/session'};}},true);
+ let calls=0;const x=await setup({stripeCreate:async(c,o)=>{if(++calls===1)throw Error('simulated provider failure');return {id:'cs_'+o.id,url:'https://checkout.example.test/session',mode:'payment',client_reference_id:o.id,metadata:{order_id:o.id},amount_total:o.total,currency:'usd'};}},true);
  try{const input={items,contact};assert.equal((await x.post('/api/checkout',input,'provider-test-1')).status,500);const saved=x.app.db.prepare('SELECT * FROM orders').get();assert.equal(saved.status,'awaiting_payment');const b=await x.post('/api/checkout',input,'provider-test-1');assert.equal(b.status,200);assert.equal(b.data.token,saved.token);assert.equal(b.data.order.status,'awaiting_payment');assert.equal(x.app.db.prepare('SELECT COUNT(*) n FROM orders').get().n,1);}finally{await x.app.close();}
 });
