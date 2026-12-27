@@ -210,7 +210,7 @@ class App extends React.Component{
    h('div',{className:'figma-shell'},
     h('header',{className:'figma-heading'},h('div',null,h('p',{className:'figma-brand'},'ACE BOUDIN BALL EXPRESS'),h('h1',{id:'menu-heading',tabIndex:-1},'Full Menu')),
      h('div',{className:'figma-controls'},
-      button([h('span',{key:'icon',className:'figma-cart-icon','aria-hidden':'true'},'🛒'),h('span',{key:'count',className:'figma-cart-count','aria-hidden':'true'},count)],openBasket,
+      button([h('span',{key:'icon',className:'figma-cart-icon','aria-hidden':'true'},'🛒'),h('span',{key:count,className:'figma-cart-count','aria-hidden':'true'},count)],openBasket,
        {className:'figma-cart','aria-label':'Cart ('+count+')','aria-expanded':s.showBasket,'aria-controls':s.showBasket?'basket':undefined}),
       h('nav',{className:'figma-categories','aria-label':'Menu categories'},
        h('div',{className:'figma-category-row'},categoryButtons(DESIGN_CATEGORIES.slice(0,3))),
@@ -275,8 +275,9 @@ class App extends React.Component{
   const s=this.state,admin=location.pathname==='/admin';
   const showHeader=admin||s.token||s.step==='checkout'||s.step==='review';
   const view=admin?this.admin():s.token?this.tracking():s.step==='checkout'?this.checkout():s.step==='review'?this.review():s.step==='selector'?this.menuSelector():s.step==='food'?h(FoodCarousel,{onContinue:filter=>this.goMenu(false,filter)}):s.step==='location'?this.locationView():this.storefront();
+  const screen=admin?view:React.cloneElement(view,{key:s.token?'tracking':s.step});
   return h('div',{className:admin?'':'customer-flow'},showHeader?this.header():null,
-   s.demo?h('div',{className:'demo-banner'},'DEMO • Catalog under review • No real charges or messages'):null,view,
+   s.demo?h('div',{className:'demo-banner'},'DEMO • Catalog under review • No real charges or messages'):null,screen,
    h('footer',null,h('div',{className:'wrap'},h('strong',null,'ACE BOUDIN BALL EXPRESS'),h('span',null,'Pickup ordering · Guest checkout'),
     !admin&&!s.token&&s.step==='menu'?button('Browse menu options',()=>this.setState({step:'selector'},()=>this.focusSection('selector-heading')),{className:'figma-footer-link'}):null,
     !admin&&!s.token&&s.step==='menu'?button('Browse by food',()=>this.setState({step:'food'}),{className:'figma-footer-link'}):null,

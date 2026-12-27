@@ -156,15 +156,42 @@
 }
 
 @media(prefers-reduced-motion:no-preference){
- .figma-food-card{transition:scale 240ms ease,box-shadow 240ms ease}
- .figma-food-card img{transition:filter 240ms ease}
- .figma-grid,.customer-flow .checkout-grid,.figma-dialog[open]{
-  animation:ace-panel-in 280ms cubic-bezier(.2,.65,.3,1);
+ .customer-flow{
+  --ace-motion-ease:cubic-bezier(.22,1,.36,1);
+  --ace-motion-fast:150ms;
+  --ace-motion-enter:230ms;
  }
- @keyframes ace-panel-in{
-  from{opacity:0;translate:0 12px}
-  to{opacity:1;translate:none}
+ .customer-flow > main{animation:ace-screen-in var(--ace-motion-enter) var(--ace-motion-ease)}
+ .figma-grid,.figma-preview-detail,.figma-menu .basket,.tracking > .panel{
+  animation:ace-content-in var(--ace-motion-fast) var(--ace-motion-ease);
  }
+ .figma-dialog[open]{animation:ace-dialog-in var(--ace-motion-enter) var(--ace-motion-ease)}
+ .figma-dialog[open]::backdrop{animation:ace-backdrop-in var(--ace-motion-fast) ease-out}
+ .figma-cart-count{animation:ace-count-in var(--ace-motion-fast) var(--ace-motion-ease)}
+ .figma-food-card{transition:scale var(--ace-motion-enter) var(--ace-motion-ease),box-shadow var(--ace-motion-enter) ease-out}
+ .figma-food-card img{transition:filter var(--ace-motion-enter) ease-out}
+ .customer-flow :is(.primary,.secondary,.figma-next,.figma-categories button,.figma-flavors button,.figma-selector-card){
+  transition:background-color var(--ace-motion-fast) ease-out,border-color var(--ace-motion-fast) ease-out,scale var(--ace-motion-fast) var(--ace-motion-ease);
+ }
+ .customer-flow :is(.primary,.secondary,.figma-next,.figma-categories button,.figma-flavors button,.figma-selector-card):active:not(:disabled){scale:.98}
+ @media(hover:hover) and (pointer:fine){
+  .figma-tile-photo .figma-product-art{transition:scale var(--ace-motion-enter) var(--ace-motion-ease)}
+  .figma-tile-photo:hover:not(:disabled) .figma-product-art{scale:1.025}
+ }
+ @keyframes ace-screen-in{
+  from{opacity:.84;translate:0 6px}
+  to{opacity:1;translate:0 0}
+ }
+ @keyframes ace-content-in{
+  from{opacity:.88;translate:0 4px}
+  to{opacity:1;translate:0 0}
+ }
+ @keyframes ace-dialog-in{
+  from{opacity:.8;translate:0 6px;scale:.99}
+  to{opacity:1;translate:0 0;scale:1}
+ }
+ @keyframes ace-backdrop-in{from{opacity:0}to{opacity:1}}
+ @keyframes ace-count-in{from{scale:.88}to{scale:1}}
  @media(max-width:760px){
   @supports (animation-timeline:view(inline)) and (animation-range:exit 0% exit 100%){
    .figma-product{
