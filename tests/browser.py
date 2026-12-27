@@ -47,6 +47,15 @@ with tempfile.TemporaryDirectory() as tmp:
                          [...document.fonts].some(font => font.family.replaceAll('"', '') === 'IBM Plex Mono' && font.status === 'loaded');
                 }""")
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                frame=page.locator('.figma-menu')
+                assert frame.evaluate("""frame => {
+                  const {left, width} = frame.getBoundingClientRect();
+                  const split = innerWidth <= 760 ? .94 : .85;
+                  return Math.abs(width - innerWidth * split) < 2 &&
+                         Math.abs(left - (innerWidth - width) / 2) < 2 &&
+                         getComputedStyle(frame).backgroundColor === 'rgb(0, 0, 0)' &&
+                         getComputedStyle(document.querySelector('.customer-flow')).backgroundColor === 'rgb(0, 0, 0)';
+                }""")
                 if width==1006:
                     page.get_by_role('button',name='Browse menu options').click()
                     expect(page.get_by_role('heading',name='Choose your selector')).to_be_focused()
@@ -113,6 +122,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 checkout.click()
                 expect(page.get_by_role('heading',name='Guest checkout')).to_be_focused()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert abs(page.locator('.checkout').bounding_box()['width']-page.locator('footer .wrap').bounding_box()['width'])<2
                 capture(page,width,height,'checkout')
                 page.get_by_role('button',name='← Back to review').click()
                 expect(page.get_by_role('heading',name='Review your order')).to_be_focused()
