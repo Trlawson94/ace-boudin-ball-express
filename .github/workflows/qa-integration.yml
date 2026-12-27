@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [feature/qa-deployment]
+    branches: [feature/qa-deployment, develop, main]
 permissions:
   contents: read
 jobs:
@@ -16,8 +16,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # QA branch push verifies the assigned UI revision; PR events test the actual PR merge commit.
-          ref: ${{ github.event_name == 'push' && '433ccc7d4c9e7f344c89e9ca336463a59346ec64' || github.sha }}
+          # Test the triggering push or PR merge revision, never a hard-coded SHA.
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -36,6 +36,16 @@ jobs:
           npm run check
           find server web/src tests -name '*.js' -print0 | xargs -0 -n1 node --check
           python -m py_compile tests/browser.py
+      - name: Dependency checks
+        run: |
+          if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
+            npm ci --ignore-scripts
+            npm audit --audit-level=high
+          else
+            node --input-type=module -e 'import fs from "node:fs"; const p=JSON.parse(fs.readFileSync("package.json")); if (["dependencies","devDependencies","optionalDependencies","peerDependencies"].some(k=>Object.keys(p[k]||{}).length)) throw Error("Dependencies require a lockfile");'
+            echo "::warning::No npm dependencies declared; vendored React and Python packages are not covered by npm audit."
+          fi
+          python -m pip --version
       - name: Unit and API integration tests
         run: npm test
       - name: Install browser dependencies
