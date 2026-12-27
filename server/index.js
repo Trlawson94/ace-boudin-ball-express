@@ -4,8 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openConfiguredDb,tx} from './db.js';
-import {staffCredentials,staffActor,settings,pickupSettings,kitchenCatalog,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime} from './kitchen.js';
-import {getPickupTime,pickupTimeView} from './pickup-time.js';
+import {staffCredentials,staffActor,settings,pickupSettings,kitchenCatalog,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime,operatingPickupWindows,updatePickupWindows} from './kitchen.js';
+import {getPickupTime,pickupTimeView,pickupWindows,pickupWindowView,requestedPickupWindow} from './pickup-time.js';
 import {databaseSettings} from './database-config.js';
 import {createSmsHandler} from './sms.js';
 import {createNotificationQueue} from './notification-queue.js';
@@ -23,14 +23,42 @@ const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
 export function createApp(cfg,overrides={}){
  const db=openConfiguredDb(cfg);const defaults=cfg.pickup;cfg={...cfg};Object.defineProperty(cfg,'pickup',{get:()=>pickupSettings(db,cfg,defaults)});const catalog=()=>kitchenCatalog(db,defaults);const stripeCreate=overrides.stripeCreate||stripeCheckout;const getSession=overrides.getSession||stripeGet;const notify=overrides.notify||sendNotification;const getInvoice=overrides.getInvoice||stripeInvoice;
  const byId=id=>typeof id==='string'?db.prepare('SELECT * FROM orders WHERE id=?').get(id):undefined;const byToken=token=>typeof token==='string'?db.prepare('SELECT * FROM orders WHERE token=?').get(token):undefined;const unpack=r=>({...JSON.parse(r.payload),id:r.id,token:r.token,status:r.status,invoice:r.invoice,created:r.created,updated:r.updated});
- const view=r=>{const o=unpack(r);return {id:o.id,status:o.status,paymentStatus:paymentStatus(db,r,cfg.demo),lines:o.lines,subtotal:o.subtotal,tax:o.tax,total:o.total,invoice:o.invoice,created:o.created,updated:o.updated,pickup:o.pickup||null,pickupTime:pickupTimeView(getPickupTime(db,r.id)),demo:cfg.demo};};
+ const view=r=>{const o=unpack(r);return {id:o.id,status:o.status,paymentStatus:paymentStatus(db,r,cfg.demo),lines:o.lines,subtotal:o.subtotal,tax:o.tax,total:o.total,invoice:o.invoice,created:o.created,updated:o.updated,pickup:o.pickup||null,requestedPickup:o.requestedPickup||null,pickupTime:pickupTimeView(getPickupTime(db,r.id)),demo:cfg.demo};};
  const link=r=>`${cfg.publicUrl}/?order=${r.token}`;
  const optout=p=>!!db.prepare('SELECT 1 FROM optouts WHERE phone=?').get(p);
  const {enqueue,drain,receipt,wait}=createNotificationQueue({db,cfg,notify});
  function paymentFailure(r){const a=db.prepare('SELECT attempt FROM payment_attempts WHERE order_id=? ORDER BY attempt DESC LIMIT 1').get(r.id)?.attempt||1;enqueue(r,a===1?'payment_failed':'payment_failed:'+a);}
  function refundNotices(r){const e=evidence(r.id);if(!e||!refundHold(db,e.intent_id))return;enqueue(r,'refund_hold');for(const refund of db.prepare("SELECT DISTINCT r.refund_id FROM stripe_refund_evidence r LEFT JOIN stripe_charge_evidence c ON c.charge_id=r.charge_id WHERE r.state='succeeded' AND (r.intent_id=? OR c.intent_id=?)").all(e.intent_id,e.intent_id))enqueue(r,'refunded:'+refund.refund_id);}
  function createOrder(input,key,source='web',inTransaction=false){
-  if(!input||typeof input!=='object')fail('Invalid order.');if(typeof key!=='string'||key.length<8||key.length>150)fail('A request key is required.');const c=contact(input.contact);const persist=()=>{if(c.phone&&optout(c.phone))fail('This number has opted out. Use email or opt back in before ordering.');const prior=db.prepare('SELECT * FROM orders WHERE request_key=?').get(key);if(prior){assertReplay(JSON.parse(prior.payload),input.items,c,source,input.expectedReview);return prior;}if(cfg.pickup?.acceptingOrders===false)fail('New pickup orders are currently unavailable.',409);const {reviewId,...q}=reviewQuote(input.items,cfg.taxBps,catalog());assertReview(input.expectedReview,q);const payload=JSON.stringify({...q,taxBps:cfg.taxBps,...c,source,pickup:{address:cfg.pickup.address,hours:cfg.pickup.hours,instructions:cfg.pickup.instructions}});const id=randomUUID(),token=randomBytes(24).toString('hex'),t=now();db.prepare('INSERT INTO orders(id,token,request_key,payload,status,created,updated) VALUES(?,?,?,?,?,?,?)').run(id,token,key,payload,'awaiting_payment',t,t);if(!cfg.demo)db.prepare('INSERT INTO payment_attempts VALUES(?,?,?,?,?,?)').run(id,1,id,null,'reserved',t);const row=byId(id);if(source==='web'){if(c.smsConsent)db.prepare('INSERT INTO web_order_sms_consent VALUES(?,?,?)').run(id,'sms-transactional-v1',t);enqueue(row,'order_confirmed');}return row;};return inTransaction?persist():tx(db,persist);
+  if(!input||typeof input!=='object')fail('Invalid order.');
+  if(typeof key!=='string'||key.length<8||key.length>150)fail('A request key is required.');
+  const c=contact(input.contact);
+  const persist=()=>{
+   if(c.phone&&optout(c.phone))fail('This number has opted out. Use email or opt back in before ordering.');
+   const prior=db.prepare('SELECT * FROM orders WHERE request_key=?').get(key);
+   if(prior){
+    const payload=JSON.parse(prior.payload);
+    assertReplay(payload,input.items,c,source,input.expectedReview);
+    if((payload.requestedPickup?.id??null)!==(input.pickupWindowId??null))fail('Request key already used for a different pickup window.',409);
+    return prior;
+   }
+   const {acceptingOrders,address,hours,instructions}=cfg.pickup;
+   if(acceptingOrders===false)fail('New pickup orders are currently unavailable.',409);
+   const {reviewId,...q}=reviewQuote(input.items,cfg.taxBps,catalog());
+   assertReview(input.expectedReview,q);
+   const requestedPickup=requestedPickupWindow(db,input.pickupWindowId);
+   const payload=JSON.stringify({...q,taxBps:cfg.taxBps,...c,source,pickup:{address,hours,instructions},requestedPickup});
+   const id=randomUUID(),token=randomBytes(24).toString('hex'),t=now();
+   db.prepare('INSERT INTO orders(id,token,request_key,payload,status,created,updated) VALUES(?,?,?,?,?,?,?)').run(id,token,key,payload,'awaiting_payment',t,t);
+   if(!cfg.demo)db.prepare('INSERT INTO payment_attempts VALUES(?,?,?,?,?,?)').run(id,1,id,null,'reserved',t);
+   const row=byId(id);
+   if(source==='web'){
+    if(c.smsConsent)db.prepare('INSERT INTO web_order_sms_consent VALUES(?,?,?)').run(id,'sms-transactional-v1',t);
+    enqueue(row,'order_confirmed');
+   }
+   return row;
+  };
+  return inTransaction?persist():tx(db,persist);
  }
  const smsHandler=createSmsHandler({db,cfg,createOrder:(input,key)=>createOrder(input,key,'sms',true),link,catalog});
  async function checkout(r){return openCheckout({db,cfg,r,byId,unpack,stripeCreate,getSession,now,link});}
@@ -104,6 +132,7 @@ export function createApp(cfg,overrides={}){
  try{if(p.startsWith('/api/')&&!p.includes('/webhooks/'))throttle(req);
   if(m==='GET'&&p==='/api/ready'){try{db.prepare('SELECT 1 AS ready').get();return json(res,200,{ready:true});}catch{return json(res,503,{ready:false});}}
   if(m==='GET'&&p==='/api/menu')return json(res,200,{items:catalog(),demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});
+  if(m==='GET'&&p==='/api/pickup-windows')return json(res,200,{windows:cfg.pickup.acceptingOrders===false?[]:pickupWindows(db).map(pickupWindowView)});
   if(m==='POST'&&p==='/api/quote'){const input=await body(req);return json(res,200,reviewQuote(input.items,cfg.taxBps,catalog()));}
   if(m==='POST'&&p==='/api/checkout'){const input=await body(req);const r=await createOrder(input,req.headers['idempotency-key']);void drain();const c=r.status==='awaiting_payment'&&!evidence(r.id)?await checkout(r):{url:link(r)};return json(res,200,{...c,token:r.token,order:view(byId(r.id))});}
   if(m==='GET'&&p.startsWith('/api/orders/')){const r=byToken(p.slice(12));if(!r)fail('Order not found',404);return json(res,200,view(r));}
@@ -135,6 +164,8 @@ export function createApp(cfg,overrides={}){
    if(m==='GET'&&p==='/api/admin/orders')return json(res,200,{...kitchenOrders(db,cfg,view,u.searchParams),actor,pickup:cfg.pickup});
    if(m==='POST'&&p==='/api/admin/status'){const r=advanceOrder(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
    if(m==='POST'&&p==='/api/admin/pickup-time'){const r=assignPickupTime(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
+   if(m==='GET'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:operatingPickupWindows(db,actor)});
+   if(m==='POST'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:updatePickupWindows(db,actor,await body(req))});
    if(m==='GET'&&p==='/api/admin/settings')return json(res,200,{settings:settings(db,defaults),pickup:cfg.pickup,catalog:catalog(),actor});
    if(m==='POST'&&p==='/api/admin/settings'){const s=saveSettings(db,actor,await body(req),defaults);return json(res,200,{settings:s,pickup:cfg.pickup,catalog:catalog(),actor});}
    if(m==='GET'&&p==='/api/admin/audit')return json(res,200,{records:auditHistory(db,actor,u.searchParams.get('orderId'))});

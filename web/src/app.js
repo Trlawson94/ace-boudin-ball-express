@@ -131,10 +131,20 @@ class App extends React.Component{
  clearAttempt(){this.attempt=null;saveAttempt(null);}
  abandonAttempt(){if(this.state.busy||!this.attempt)return;if(!window.confirm('An earlier order may already exist. Starting over could create a duplicate. Only continue if you intend to start a new order.'))return;this.clearAttempt();this.setState({review:null,error:'',step:'menu',showBasket:true},()=>this.focusSection('basket-heading'));}
  async submit(e){e.preventDefault();if(this.submitting||this.state.busy)return;const s=this.state,email=s.email.trim().toLowerCase(),phone=s.phone.trim(),normalized=phone.replace(/[\s().-]/g,'');if(!email&&!phone)return this.setState({error:'Enter your email address or mobile number.'});if(email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254))return this.setState({error:'Enter a valid email address.'});if(phone&&!/^(?:\d{10}|1\d{10}|\+[1-9]\d{7,14})$/.test(normalized))return this.setState({error:'Enter a valid phone number.'});if(phone&&!s.consent)return this.setState({error:'Agree to receive order texts or remove your mobile number.'});if(!s.review||!s.review.lines.length)return this.goReview();
-  this.submitting=true;const attempt=this.attempt||{key:requestKey(),review:s.review};this.attempt=attempt;saveAttempt(attempt);this.setState({busy:true,error:''});
-  try{const r=await api('/api/checkout',{method:'POST',headers:{'Idempotency-Key':attempt.key},body:JSON.stringify({items:attempt.review.lines.map(({id,qty})=>({id,qty})),expectedReview:attempt.review.reviewId,contact:{email,phone,smsConsent:s.consent}})});
+  this.submitting=true;const attempt=this.attempt||{key:requestKey(),review:s.review,pickupWindow:s.pickupWindow};this.attempt=attempt;saveAttempt(attempt);this.setState({busy:true,error:''});
+  try{const r=await api('/api/checkout',{method:'POST',headers:{'Idempotency-Key':attempt.key},body:JSON.stringify({items:attempt.review.lines.map(({id,qty})=>({id,qty})),expectedReview:attempt.review.reviewId,pickupWindowId:attempt.pickupWindow?.id,contact:{email,phone,smsConsent:s.consent}})});
    const tracking='/?order='+encodeURIComponent(r.token);history.replaceState(null,'',tracking);this.clearAttempt();clearCart();this.setState({token:r.token,order:r.order,cart:{},busy:false,review:null});location.assign(r.url);
-  }catch(e){if(itemUnavailable(e)){this.clearAttempt();await this.recoverUnavailable(e.message);}else if(e.status===409&&e.message==='Order total or menu changed. Review your bag before paying.'){this.clearAttempt();this.setState({busy:false,review:null,step:'review',error:e.message},()=>this.focusSection('review-heading'));}else this.setState({busy:false,error:e.message+' Retry with the same contact details to avoid a duplicate order.'});}
+  }catch(e){
+   if(itemUnavailable(e)){
+    this.clearAttempt();
+    await this.recoverUnavailable(e.message);
+   }else if(e.status===409&&e.message==='This pickup window is no longer available. Choose another window.'){
+    this.clearAttempt();
+    this.setState({busy:false,pickupWindow:null},()=>this.choosePickup(e.message));
+   }else if(e.status===409&&e.message==='Order total or menu changed. Review your bag before paying.'){
+    this.clearAttempt();this.setState({busy:false,review:null,step:'review',error:e.message},()=>this.focusSection('review-heading'));
+   }else this.setState({busy:false,error:e.message+' Retry with the same contact details to avoid a duplicate order.'});
+  }
   finally{this.submitting=false;}
  }
  async pay(){this.setState({busy:true,error:''});try{const s=this.state;if(s.demo&&s.demoPay){const order=await api('/api/demo/pay',{method:'POST',body:JSON.stringify({token:s.token})});history.replaceState(null,'','/?order='+encodeURIComponent(s.token));this.setState({order,demoPay:false,busy:false});}else{const r=await api('/api/resume',{method:'POST',body:JSON.stringify({token:s.token})});location.assign(r.url);}}catch(e){this.setState({busy:false,error:e.message});}}
@@ -154,22 +164,61 @@ class App extends React.Component{
  }
  async goReview(){if(this.state.busy)return;if(this.attempt){this.setState({step:'review',review:this.attempt.review,error:''},()=>this.focusSection('review-heading'));return;}const cart=this.items();if(!cart.length||cart.some(x=>x.available===false))return;const items=cart.map(({id,qty})=>({id,qty}));this.setState({step:'review',review:null,busy:true,error:''},()=>this.focusSection('review-heading'));try{const review=await api('/api/quote',{method:'POST',body:JSON.stringify({items})});this.setState({review,busy:false});}catch(e){if(itemUnavailable(e))await this.recoverUnavailable(e.message);else this.setState({busy:false,error:e.message});}}
  goCheckout(){if(!this.state.review||this.state.busy)return;this.setState({step:'checkout',error:''},()=>this.focusSection('checkout-heading'));}
+ async choosePickup(message=''){
+  if(!this.state.review||this.state.busy)return;
+  if(this.attempt)return this.goCheckout();
+  this.setState({step:'pickup-window',busy:true,error:message,pickupWindows:null},()=>this.focusSection('pickup-window-heading'));
+  try{
+   const {windows}=await api('/api/pickup-windows');
+   const pickupWindow=windows.find(w=>w.id===this.state.pickupWindow?.id)||null;
+   this.setState({pickupWindows:windows,pickupWindow,pickupDay:pickupWindow?.day||windows[0]?.day,busy:false});
+  }catch(e){this.setState({busy:false,error:e.message});}
+ }
+ pickupWindowScreen(){
+  const s=this.state,windows=s.pickupWindows;
+  const days=new Map(windows?.map(window=>[window.day,window.dateLabel]));
+  const shown=windows?.filter(window=>window.day===s.pickupDay)||[];
+  return h('main',{className:'figma-menu pickup-window-screen'},
+   h('div',{className:'figma-shell'},
+    h('header',null,h('p',{className:'figma-brand'},'ACE BOUDIN BALL EXPRESS'),
+     h('h1',{id:'pickup-window-heading',tabIndex:-1},h('strong',null,'When'),' do you want to eat?'),
+     h('p',null,'Request a pickup window in Houston time. The kitchen will confirm or update it after payment.')),
+    this.error(),
+    s.busy?h('p',{role:'status'},'Loading pickup windows…'):null,
+    !s.busy&&!windows?button('Try again',()=>this.choosePickup(),{className:'secondary'}):null,
+    windows?.length?h('section',null,
+     h('label',{className:'pickup-day'},'Pickup date',h('select',{value:s.pickupDay,onChange:e=>this.setState({pickupDay:e.target.value,pickupWindow:null})},
+      [...days].map(([day,label])=>h('option',{key:day,value:day},label)))),
+     h('fieldset',{className:'pickup-window-rail',key:s.pickupDay,'aria-label':'Pickup windows'},
+      shown.map(window=>h('label',{className:'pickup-window-choice',key:window.id},
+       h('input',{type:'radio',name:'requestedPickup',checked:s.pickupWindow?.id===window.id,onChange:()=>this.setState({pickupWindow:window})}),
+       h('span',{className:'pickup-window-card'},
+        h('time',{dateTime:window.startsAt},window.startLabel),
+        h('time',{dateTime:window.endsAt},window.endLabel)))))):
+     windows?h('p',{role:'status'},'There are no published pickup windows. The kitchen will assign your time.'):null,
+    h('div',{className:'figma-actions pickup-window-actions'},
+     button('Back to review',()=>this.goReview(),{className:'back',disabled:s.busy}),
+     button('Next ›',()=>this.goCheckout(),{className:'figma-next',disabled:s.busy||!windows||Boolean(windows.length&&!s.pickupWindow)}))));
+ }
  pickupInfo(){
   const {token,order,pickup}=this.state,p=token&&order?.pickup?order.pickup:pickup;
   const time=order?.pickupTime;
+  const requested=order?order.requestedPickup:this.attempt?.pickupWindow||this.state.pickupWindow;
   return h('div',null,h('p',null,'Pickup only.'),
    p?.address?h('p',null,p.address,h('br'),h('a',{className:'figma-directions',href:directionsUrl(p),target:'_blank',rel:'noopener noreferrer'},'Get directions')):null,
    p?.hours?h('p',{className:'muted'},p.hours):null,p?.instructions?h('p',{className:'muted'},p.instructions):null,
    !p?.address||!p?.hours?h('p',{className:'muted'},'Pickup details have not been configured.'):null,
    time?h('p',null,h('strong',null,'Pickup time '),h('time',{dateTime:time.startsAt},time.label)):
-    h('p',{className:'muted'},'The kitchen will send your pickup time after payment.'),
+    requested?h('p',null,h('strong',null,'Requested pickup window '),requested.label):
+     h('p',{className:'muted'},'The kitchen will send your pickup time after payment.'),
+   !token&&this.state.step==='checkout'&&requested&&!this.attempt?button('Change pickup window',()=>this.choosePickup(),{className:'secondary'}):null,
    !token&&p&&!p.acceptingOrders?h('p',{role:'status'},'New pickup orders are currently unavailable.'):null);
  }
  reviewedItems(){return this.state.review?.lines||[];}
  review(){return h('main',{className:'wrap checkout review'},button('← Back to cart',()=>this.openBasket(),{className:'back'}),h('div',{className:'eyebrow'},'STEP 2 / 3'),h('h1',{id:'review-heading',tabIndex:-1},'Review your order'),
   h('div',{className:'checkout-grid'},
    h('section',{className:'panel'},h('h2',null,'Your items'),this.reviewedItems().map(x=>h('div',{className:'summary-row',key:x.id},h('div',null,h('strong',null,x.name),h('small',null,x.qty+' × '+money(x.price))),h('strong',null,money(x.qty*x.price)))),button('Edit cart',()=>this.openBasket(),{className:'secondary full'}),h('h2',{className:'pickup-heading'},'Pickup'),this.pickupInfo()),
-   h('aside',{className:'panel'},h('h2',null,'Order summary'),this.error(),this.state.review?this.summary():h('p',{role:'status'},this.state.busy?'Getting current prices…':'Review unavailable.'),!this.state.review&&!this.state.busy?button('Refresh order review',()=>this.goReview(),{className:'secondary full'}):null,button('Continue to checkout',()=>this.goCheckout(),{className:'primary full',disabled:this.state.busy||!this.state.review||(!this.attempt&&this.state.pickup?.acceptingOrders===false)}),h('p',{className:'muted tiny'},'No account required. Prices and tax are calculated by the server.'))
+   h('aside',{className:'panel'},h('h2',null,'Order summary'),this.error(),this.state.review?this.summary():h('p',{role:'status'},this.state.busy?'Getting current prices…':'Review unavailable.'),!this.state.review&&!this.state.busy?button('Refresh order review',()=>this.goReview(),{className:'secondary full'}):null,button('Continue to checkout',()=>this.choosePickup(),{className:'primary full',disabled:this.state.busy||!this.state.review||(!this.attempt&&this.state.pickup?.acceptingOrders===false)}),h('p',{className:'muted tiny'},'No account required. Prices and tax are calculated by the server.'))
   ));}
  header(){const n=this.items().reduce((a,x)=>a+x.qty,0);return h('header',{className:'site-header'},h('div',{className:'nav-wrap'},h('a',{className:'brand',href:'/'},h('span',{className:'brand-mark'},'A'),h('span',null,'ACE',h('small',null,'BOUDIN BALL EXPRESS'))),h('nav',{'aria-label':'Main navigation'},h('a',{href:'/#menu',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.goMenu();}}},'Menu'),h('a',{className:'cart-link',href:'/#basket',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.openBasket();}}},'Your bag ',h('span',null,n)))));}
  error(){return this.state.error?h('div',{className:'error',role:'alert'},this.state.error):null;}
@@ -284,7 +333,7 @@ class App extends React.Component{
  render(){
   const s=this.state,admin=location.pathname==='/admin';
   const showHeader=admin||s.token||s.step==='checkout'||s.step==='review';
-  const view=admin?this.admin():s.token?this.tracking():s.step==='checkout'?this.checkout():s.step==='review'?this.review():s.step==='selector'?this.menuSelector():s.step==='food'?h(FoodCarousel,{onContinue:filter=>this.goMenu(false,filter)}):s.step==='location'?this.locationView():this.storefront();
+  const view=admin?this.admin():s.token?this.tracking():s.step==='checkout'?this.checkout():s.step==='review'?this.review():s.step==='pickup-window'?this.pickupWindowScreen():s.step==='selector'?this.menuSelector():s.step==='food'?h(FoodCarousel,{onContinue:filter=>this.goMenu(false,filter)}):s.step==='location'?this.locationView():this.storefront();
   const screen=admin?view:React.cloneElement(view,{key:s.token?'tracking':s.step});
   return h('div',{className:admin?'':'customer-flow'},showHeader?this.header():null,
    s.demo?h('div',{className:'demo-banner'},'DEMO • Catalog under review • No real charges or messages'):null,screen,

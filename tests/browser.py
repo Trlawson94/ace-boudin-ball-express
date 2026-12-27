@@ -43,6 +43,21 @@ with tempfile.TemporaryDirectory() as tmp:
             browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
             for width,height in [(1440,900),(1006,694),(390,844),(320,740)]:
                 page=browser.new_page(viewport={'width':width,'height':height},reduced_motion='reduce'); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                if width==1006:
+                    page.goto('http://localhost:3137/admin')
+                    page.get_by_label('Staff access token').fill('local-demo-admin')
+                    page.get_by_role('button',name='Load orders').click()
+                    page.get_by_role('button',name='Pickup windows',exact=True).click()
+                    page.get_by_label('Window start (Houston)').fill('2099-06-02T11:00')
+                    page.get_by_label('Window end (Houston)').fill('2099-06-02T11:30')
+                    page.get_by_role('button',name='Publish pickup window').click()
+                    expect(page.get_by_text('Tue, Jun 2, 11:00 AM – 11:30 AM CDT',exact=True)).to_be_visible()
+                    staff={'Authorization':'Bearer local-demo-admin'}
+                    for start,end in [('11:30','12:00'),('12:00','12:30')]:
+                        response=page.request.post('http://localhost:3137/api/admin/pickup-windows',headers=staff,data={
+                            'action':'publish','start':'2099-06-02T'+start,'end':'2099-06-02T'+end,
+                        })
+                        assert response.ok
                 page.goto('http://localhost:3137/')
                 expect(page.get_by_role('heading',name='Full Menu')).to_be_visible()
                 product=page.get_by_role('button',name='Select The ACE Classic')
@@ -131,6 +146,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 checkout=page.get_by_role('button',name='Continue to checkout')
                 expect(checkout).to_be_enabled()
                 checkout.click()
+                expect(page.get_by_role('heading',name='When do you want to eat?')).to_be_focused()
+                if width<=1006:
+                    page.locator('.pickup-window-choice').first.click()
+                    expect(page.get_by_role('radio').first).to_be_checked()
+                    capture(page,width,height,'pickup-window',frame=True)
+                page.get_by_role('button',name='Next ›',exact=True).click()
                 expect(page.get_by_role('heading',name='Guest checkout')).to_be_focused()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 assert abs(page.locator('.checkout').bounding_box()['width']-page.locator('footer .wrap').bounding_box()['width'])<2
@@ -138,6 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_role('button',name='← Back to review').click()
                 expect(page.get_by_role('heading',name='Review your order')).to_be_focused()
                 checkout.click()
+                page.get_by_role('button',name='Next ›',exact=True).click()
                 expect(page.get_by_role('heading',name='Guest checkout')).to_be_focused()
                 page.get_by_role('button',name='Continue to demo payment').click();expect(page.get_by_role('alert')).to_contain_text('Enter your email');capture(page,width,height,'checkout-validation');page.get_by_label('Mobile number').fill('7135550123');page.get_by_role('button',name='Continue to demo payment').click();expect(page.get_by_role('alert')).to_contain_text('Agree to receive');
                 if width>500: page.get_by_label('Mobile number').fill('');page.get_by_label('Email address').fill('qa@example.com')
@@ -147,6 +169,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_label('Staff access token').fill('local-demo-admin')
                 page.get_by_role('button',name='Load orders').click()
                 card=page.locator('.admin-order').first
+                if width<=1006:
+                    expect(card.get_by_text('Requested window:',exact=False)).to_contain_text('11:00 AM')
+                    expect(card.get_by_label('Pickup time (Houston)')).to_have_value('2099-06-02T11:00')
                 card.get_by_label('Pickup time (Houston)').fill('2099-06-02T12:30')
                 card.get_by_role('button',name='Save and notify customer').click()
                 expect(card.locator('time')).to_have_attribute('datetime','2099-06-02T17:30:00.000Z')
@@ -155,10 +180,14 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.goto(tracking)
                 expect(page.get_by_role('heading',name='Ready for pickup')).to_be_visible()
                 expect(page.locator('time')).to_have_attribute('datetime','2099-06-02T17:30:00.000Z')
+                expect(page.get_by_text('Requested pickup window',exact=False)).to_have_count(0)
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                 assert not errors,errors
                 page.close()
                 print(f'PASS {width}x{height}: storefront, checkout, payment, staff pickup time and private tracking')
+            server.terminate()
+            server.wait(timeout=10)
+            server=start_demo(tmp+'/availability.sqlite')
             page=browser.new_page(viewport={'width':390,'height':844},reduced_motion='reduce')
             url='http://localhost:3137'
             staff={'Authorization':'Bearer local-demo-admin'}
@@ -189,6 +218,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(review).to_be_enabled()
                 review.click()
                 page.get_by_role('button',name='Continue to checkout').click()
+                page.get_by_role('button',name='Next ›',exact=True).click()
                 page.get_by_label('Email address').fill('qa@example.invalid')
                 set_disabled(['aceclassic','bayoubites'])
                 page.get_by_role('button',name='Continue to demo payment').click()
