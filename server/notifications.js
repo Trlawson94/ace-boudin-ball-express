@@ -2,12 +2,15 @@
 const brand = 'Ace Boudin Ball Express';
 const templates = Object.freeze({
   order_confirmed: ['Order received', 'We received your order. Payment is required before preparation begins.'],
-  paid: ['Payment confirmed', 'Your payment is confirmed.'],
+  paid: ['Payment confirmed', 'Your payment is confirmed. Open your order page for invoice or receipt access when available.'],
+  payment_failed: ['Payment not completed', 'Your payment was not completed. Open your private order page to review and resume payment if available.'],
+  invoice_available: ['Invoice linked', 'Your verified invoice has been linked. Open your private order page to access it when available.'],
+  refund_hold: ['Order financial update', 'A refund or financial hold has been recorded. Check your private order page for current status.'],
   preparing: ['Preparing your order', 'The kitchen is preparing your order.'],
   ready: ['Ready for pickup', 'Your order is ready for pickup.'],
   completed: ['Order completed', 'Your order is complete. Thank you!'],
   cancelled: ['Order cancelled', 'Your order has been cancelled.'],
-  refunded: ['Refund processed', 'Your refund has been processed. Your bank may take additional time to post it.'],
+  refunded: ['Refund processed', 'A refund has been processed for your order (it may be partial). Your bank may take additional time to post it.'],
 });
 export function renderNotification(kind, orderId, trackingUrl) {
   if (!Object.hasOwn(templates, kind)) throw new TypeError('Unknown transactional notification');

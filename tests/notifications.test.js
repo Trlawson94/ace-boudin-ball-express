@@ -14,7 +14,7 @@ test('all seven transactional templates are distinct and include private trackin
   }
   assert.match(messages[0].email, /Payment is required/);
   assert.match(messages[5].email, /cancelled/);
-  assert.match(messages[6].email, /refund has been processed/);
+  assert.match(messages[6].email, /refund has been processed/i);
 });
 test('unknown kinds and unsafe URLs are rejected', () => {
   for (const kind of ['marketing', 'constructor', '__proto__']) assert.throws(() => renderNotification(kind, id, link));
