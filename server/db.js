@@ -3,7 +3,7 @@ import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {openPostgres} from './postgres.js';
 
-export const SCHEMA_VERSION=3;
+export const SCHEMA_VERSION=4;
 export function openDb(path){
  if(path!==':memory:')mkdirSync(dirname(path),{recursive:true,mode:0o700});
  const db=new DatabaseSync(path);
@@ -52,6 +52,14 @@ CREATE INDEX IF NOT EXISTS kitchen_audit_order ON kitchen_audit(order_id,created
 CREATE INDEX IF NOT EXISTS kitchen_orders_status_created ON orders(status,created);
 `);
     db.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(3,new Date().toISOString());
+   }
+   if(version<4){
+    db.exec(`CREATE TABLE IF NOT EXISTS pickup_times (
+      order_id TEXT PRIMARY KEY REFERENCES orders(id),
+      starts_at TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK (revision > 0)
+    )`);
+    db.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(4,new Date().toISOString());
    }
   });
   return db;

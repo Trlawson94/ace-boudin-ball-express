@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openConfiguredDb,tx} from './db.js';
-import {staffCredentials,staffActor,settings,pickupSettings,kitchenCatalog,saveSettings,kitchenOrders,advanceOrder,auditHistory} from './kitchen.js';
+import {staffCredentials,staffActor,settings,pickupSettings,kitchenCatalog,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime} from './kitchen.js';
+import {getPickupTime,pickupTimeView} from './pickup-time.js';
 import {databaseSettings} from './database-config.js';
 import {createSmsHandler} from './sms.js';
 import {createNotificationQueue} from './notification-queue.js';
@@ -22,7 +23,7 @@ const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8',
 export function createApp(cfg,overrides={}){
  const db=openConfiguredDb(cfg);const defaults=cfg.pickup;cfg={...cfg};Object.defineProperty(cfg,'pickup',{get:()=>pickupSettings(db,cfg,defaults)});const catalog=()=>kitchenCatalog(db,defaults);const stripeCreate=overrides.stripeCreate||stripeCheckout;const getSession=overrides.getSession||stripeGet;const notify=overrides.notify||sendNotification;const getInvoice=overrides.getInvoice||stripeInvoice;
  const byId=id=>typeof id==='string'?db.prepare('SELECT * FROM orders WHERE id=?').get(id):undefined;const byToken=token=>typeof token==='string'?db.prepare('SELECT * FROM orders WHERE token=?').get(token):undefined;const unpack=r=>({...JSON.parse(r.payload),id:r.id,token:r.token,status:r.status,invoice:r.invoice,created:r.created,updated:r.updated});
- const view=r=>{const o=unpack(r);return {id:o.id,status:o.status,paymentStatus:paymentStatus(db,r,cfg.demo),lines:o.lines,subtotal:o.subtotal,tax:o.tax,total:o.total,invoice:o.invoice,created:o.created,updated:o.updated,pickup:JSON.parse(r.payload).pickup||null,demo:cfg.demo};};
+ const view=r=>{const o=unpack(r);return {id:o.id,status:o.status,paymentStatus:paymentStatus(db,r,cfg.demo),lines:o.lines,subtotal:o.subtotal,tax:o.tax,total:o.total,invoice:o.invoice,created:o.created,updated:o.updated,pickup:o.pickup||null,pickupTime:pickupTimeView(getPickupTime(db,r.id)),demo:cfg.demo};};
  const link=r=>`${cfg.publicUrl}/?order=${r.token}`;
  const optout=p=>!!db.prepare('SELECT 1 FROM optouts WHERE phone=?').get(p);
  const {enqueue,drain,receipt,wait}=createNotificationQueue({db,cfg,notify});
@@ -133,6 +134,7 @@ export function createApp(cfg,overrides={}){
    if(m==='GET'&&p==='/api/admin/notifications')return json(res,200,{notifications:db.prepare('SELECT id,order_id,channel,kind,state,attempts,last_error,next_attempt_at,updated_at FROM outbox ORDER BY id DESC LIMIT 200').all()});
    if(m==='GET'&&p==='/api/admin/orders')return json(res,200,{...kitchenOrders(db,cfg,view,u.searchParams),actor,pickup:cfg.pickup});
    if(m==='POST'&&p==='/api/admin/status'){const r=advanceOrder(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
+   if(m==='POST'&&p==='/api/admin/pickup-time'){const r=assignPickupTime(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
    if(m==='GET'&&p==='/api/admin/settings')return json(res,200,{settings:settings(db,defaults),pickup:cfg.pickup,catalog:catalog(),actor});
    if(m==='POST'&&p==='/api/admin/settings'){const s=saveSettings(db,actor,await body(req),defaults);return json(res,200,{settings:s,pickup:cfg.pickup,catalog:catalog(),actor});}
    if(m==='GET'&&p==='/api/admin/audit')return json(res,200,{records:auditHistory(db,actor,u.searchParams.get('orderId'))});

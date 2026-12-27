@@ -4,6 +4,7 @@ import {tx} from './db.js';
 import {eligible,paymentEvidence,paymentStatus} from './payments.js';
 import {equal} from './providers.js';
 import {menu} from './menu.js';
+import {getPickupTime,parsePickupTime,pickupTimeView} from './pickup-time.js';
 
 const now=()=>new Date().toISOString();
 const active=['paid','preparing','ready'];
@@ -101,6 +102,24 @@ export function advanceOrder(db,cfg,actor,input,enqueue,view){
   audit(db,actor,'fulfillment',old.id,old.status,input.status);
   enqueue(row,input.status);
   return view(row);
+ });
+}
+export function assignPickupTime(db,cfg,actor,input,enqueue,view){
+ if(typeof input.id!=='string'||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<0)fail('An order and its current pickup revision are required.');
+ return tx(db,()=>{
+  const order=db.prepare('SELECT * FROM orders WHERE id=?').get(input.id);
+  if(!order)fail('Order not found',404);
+  if(!canAdvance(db,order,cfg))fail('Pickup time can be assigned only to a paid order the kitchen can fulfill.',409);
+  const startsAt=parsePickupTime(input.pickupTime),prior=getPickupTime(db,order.id);
+  if(prior?.starts_at===startsAt)return view(order);
+  const revision=(prior?.revision??0)+1;
+  if(input.expectedRevision!==revision-1)fail('The pickup time changed. Refresh this order before editing.',409);
+  db.prepare('INSERT INTO pickup_times(order_id,starts_at,revision) VALUES(?,?,?) ON CONFLICT(order_id) DO UPDATE SET starts_at=excluded.starts_at,revision=excluded.revision')
+   .run(order.id,startsAt,revision);
+  const assignment=pickupTimeView({starts_at:startsAt,revision});
+  audit(db,actor,'pickup_time',order.id,pickupTimeView(prior),assignment);
+  enqueue(order,'pickup_time:'+revision,assignment.label);
+  return view(order);
  });
 }
 export function auditHistory(db,actor,orderId){

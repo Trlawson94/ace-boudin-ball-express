@@ -9,6 +9,14 @@ GET /api/admin/orders accepts status, source, q (literal order/session/invoice s
 ## Persistence
 Migration 003 adds kitchen_settings and kitchen_audit plus indexes; SQLite and PostgreSQL use the same prepared SQL/transaction interface. Run approved PG migrations before app startup. No production migration run. Restrict runtime grants to SELECT/INSERT/UPDATE on settings and SELECT/INSERT on audit; do not grant audit update/delete. No parallel orders, payments, notifications or catalog.
 
+## Staff-assigned pickup times
+
+For a paid order eligible for fulfillment, kitchen staff can enter a pickup date and time and choose **Save and notify customer**. The dashboard field uses Houston time (`America/Chicago`), and the server stores a UTC timestamp. Times that have passed, or that are skipped or repeated during daylight-saving transitions, are rejected. Customers see the current time on their private tracking page. Staff can revise the assignment while the order remains eligible. Existing orders display a pending pickup time until staff assign one.
+
+`POST /api/admin/pickup-time` accepts `{id,pickupTime,expectedRevision}`. The time is a Houston wall-clock value (`YYYY-MM-DDTHH:mm`), with revision zero for an unassigned order. Concurrent edits do not overwrite a newer assignment, and retrying the same assignment does not enqueue another notice. Assignment, audit event and notification enqueue share one transaction. The consent-aware outbox sends via the contact channels already authorized for the order. It suppresses a superseded assignment before dispatch and preserves the tracking link for the current time. Demo notices are simulated.
+
+Migration 004 adds `pickup_times`, one row per order, with the current revision. Apply it before starting the PostgreSQL runtime and grant the runtime role SELECT, INSERT and UPDATE on that table. Customer-selected slots, capacity limits and delivery policy are outside this workflow.
+
 ## Verification and limits
 Focused HTTP test added in tests/kitchen.test.js. Actual execution evidence recorded in PR/handoff; PostgreSQL smoke, advanced regression, browser, Figma parity, CI/CD, QA/UAT and deployment deferred. Offset pagination and synchronous DB bridge are transitional. Audit is application append-only, not cryptographically tamper-proof. Staff UI uses refresh rather than real-time push. Order intake pause and unavailable items block new orders, not previously accepted unpaid orders. Slot reservation, capacity and production identity, refunds/cancellations workflow, customer address-change policy and commercial policies remain Codex/business decisions.
 
