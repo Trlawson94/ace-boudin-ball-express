@@ -43,3 +43,6 @@ Notification queue and signed delivery callbacks: see `docs/MSG-05.md` for the i
 
 ## Database foundation (DB-06)
 SQLite remains the default zero-install demo. PostgreSQL/Aiven is selected explicitly with DB_ENGINE=postgres; live mode requires PostgreSQL. Install the optional pg dependency and run approved migrations before starting. See [docs/DB-06.md](docs/DB-06.md) for configuration, TLS, migration commands, readiness, limitations and recovery. No production database has been provisioned or tested.
+
+## Kitchen operations (OPS-07)
+Open /admin and enter the configured staff bearer token (demo: local-demo-admin). Individual staff credentials, manager settings, shared order queue and history, financial eligibility, delivery visibility and audit records use the existing runtime database. PostgreSQL requires migration 003 before startup. See [docs/OPS-07.md](docs/OPS-07.md). No production pickup address, hours, slot capacity or policies are supplied.

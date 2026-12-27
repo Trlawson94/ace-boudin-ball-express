@@ -12,7 +12,7 @@ const instructions='Text MENU or ORDER followed by quantities and menu codes. CL
 const policyVersion='sms-transactional-v1';
 const xml=s=>s.replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]));
 
-export function createSmsHandler({db,cfg,createOrder,link,clock=Date.now}){
+export function createSmsHandler({db,cfg,createOrder,link,clock=Date.now,catalog=()=>menu}){
  const clear=phone=>db.prepare('DELETE FROM sms_drafts WHERE phone=?').run(phone);
  const consent=(id,phone,action,orderId,created)=>db.prepare('INSERT INTO sms_consent_events VALUES(?,?,?,?,?,?)').run(id,phone,action,orderId,created,policyVersion);
  const closed=()=>cfg.pickup?.acceptingOrders===false;
@@ -35,14 +35,14 @@ export function createSmsHandler({db,cfg,createOrder,link,clock=Date.now}){
    if(params.OptOutType||db.prepare('SELECT 1 FROM optouts WHERE phone=?').get(sender)||recent>=10)return '';
    if(command==='HELP')return `Ace Boudin Ball Express: ${cfg.publicUrl}. ${instructions}`;
    if(text.length>500||Number(params.NumMedia||0)!==0)return instructions;
-   if(command==='MENU')return `Menu${cfg.demo?' (demo)':''}: ${menu.filter(m=>m.available!==false).map(m=>`${m.id}: ${m.name}, ${m.unit}, ${money(m.price)}`).join('; ')||'No items available'}. ${closed()?'Pickup ordering is currently unavailable. ':''}${instructions}`;
+   if(command==='MENU')return `Menu${cfg.demo?' (demo)':''}: ${catalog().filter(m=>m.available!==false).map(m=>`${m.id}: ${m.name}, ${m.unit}, ${money(m.price)}`).join('; ')||'No items available'}. ${closed()?'Pickup ordering is currently unavailable. ':''}${instructions}`;
    if(command==='CLEAR'){clear(sender);return 'Draft cleared. No order was placed. '+instructions;}
    if(/^ORDER(?:\s|$)/i.test(text)){
     clear(sender);
     try{
      if(closed())return 'New pickup orders are currently unavailable.';
      const items=parseText(text);if(!items)return instructions;
-     const q=reviewQuote(items,cfg.taxBps),code=randomBytes(4).toString('hex').toUpperCase();
+     const q=reviewQuote(items,cfg.taxBps,catalog()),code=randomBytes(4).toString('hex').toUpperCase();
      db.prepare('INSERT INTO sms_drafts VALUES(?,?,?,?,?,?)').run(sender,code,JSON.stringify(items),JSON.stringify(q),t+15*60000,id);
      return `Review${cfg.demo?' (demo)':''}: ${q.lines.map(l=>`${l.qty} x ${l.name}: ${money(l.qty*l.price)}`).join('; ')}. Tax ${money(q.tax)}. Total ${money(q.total)}. Reply CONFIRM ${code} within 15 min to accept and request order-related texts. STOP to stop.`;
     }catch(e){if(!(e instanceof Problem))throw e;return `${e.message} Text MENU and resend your complete order.`;}
@@ -53,7 +53,7 @@ export function createSmsHandler({db,cfg,createOrder,link,clock=Date.now}){
     if(!draft||draft.expires<=t){clear(sender);return 'No active quote. '+instructions;}
     if(draft.code!==confirm[1])return 'Confirmation code does not match your latest quote.';
     const items=JSON.parse(draft.items);
-    try{if(closed()){clear(sender);return 'New pickup orders are currently unavailable.';}if(reviewQuote(items,cfg.taxBps).reviewId!==JSON.parse(draft.quote).reviewId||!JSON.parse(draft.quote).reviewId){clear(sender);return 'Menu or price changed. Please resend your order.';}}
+    try{if(closed()){clear(sender);return 'New pickup orders are currently unavailable.';}if(reviewQuote(items,cfg.taxBps,catalog()).reviewId!==JSON.parse(draft.quote).reviewId||!JSON.parse(draft.quote).reviewId){clear(sender);return 'Menu or price changed. Please resend your order.';}}
     catch(e){if(!(e instanceof Problem))throw e;clear(sender);return 'Menu or price changed. Please resend your order.';}
     const order=createOrder({items,expectedReview:JSON.parse(draft.quote).reviewId,contact:{phone:sender,smsConsent:true}},'sms:'+draft.message_id);
     consent(id,sender,'order_confirmed',order.id,created);

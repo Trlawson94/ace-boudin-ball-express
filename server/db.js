@@ -3,7 +3,7 @@ import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {openPostgres} from './postgres.js';
 
-export const SCHEMA_VERSION=2;
+export const SCHEMA_VERSION=3;
 export function openDb(path){
  if(path!==':memory:')mkdirSync(dirname(path),{recursive:true,mode:0o700});
  const db=new DatabaseSync(path);
@@ -44,6 +44,14 @@ export function openDb(path){
  CREATE TABLE IF NOT EXISTS web_order_sms_consent(order_id TEXT PRIMARY KEY REFERENCES orders(id), policy_version TEXT NOT NULL, created TEXT NOT NULL);`);
     db.exec("UPDATE outbox SET state='uncertain',last_error='legacy_acceptance_unknown' WHERE state='pending' AND attempts>0 AND attempt_key IS NULL");
     db.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(2,new Date().toISOString());
+   }
+   if(version<3){
+    db.exec(`CREATE TABLE IF NOT EXISTS kitchen_settings(id TEXT PRIMARY KEY, payload TEXT NOT NULL, updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS kitchen_audit(id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, action TEXT NOT NULL, order_id TEXT REFERENCES orders(id), before_value TEXT NOT NULL, after_value TEXT NOT NULL, created TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS kitchen_audit_order ON kitchen_audit(order_id,created);
+CREATE INDEX IF NOT EXISTS kitchen_orders_status_created ON orders(status,created);
+`);
+    db.prepare('INSERT INTO schema_migrations VALUES(?,?)').run(3,new Date().toISOString());
    }
   });
   return db;

@@ -23,6 +23,6 @@ DO $$ BEGIN
   VALUES('db06-fixture','email','order_confirmed','fixture@example.invalid','test');
   RAISE EXCEPTION 'duplicate outbox accepted';
  EXCEPTION WHEN unique_violation THEN NULL; END;
- IF (SELECT count(*) FROM schema_migrations)<>2 THEN RAISE EXCEPTION 'migration version mismatch'; END IF;
+ IF (SELECT count(*) FROM schema_migrations)<>3 THEN RAISE EXCEPTION 'migration version mismatch'; END IF;
 END $$;
 ROLLBACK;

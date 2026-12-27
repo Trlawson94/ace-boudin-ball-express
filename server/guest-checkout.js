@@ -19,8 +19,8 @@ export function reviewId(q){
  const lines=q.lines.map(({id,name,qty,price})=>({id,name,qty,price})).sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
  return createHash('sha256').update(JSON.stringify({lines,subtotal:q.subtotal,tax:q.tax,total:q.total})).digest('hex');
 }
-export function reviewQuote(items,taxBps){
- const basket=basketIdentity(items);assertAvailable(basket);
+export function reviewQuote(items,taxBps,catalog=menu){
+ const basket=basketIdentity(items);assertAvailable(basket,catalog);
  const q=quote(basket,taxBps);return {...q,reviewId:reviewId(q)};
 }
 export function assertReview(expected,q){
