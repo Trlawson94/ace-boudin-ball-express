@@ -30,7 +30,7 @@ export function createSmsHandler({db,cfg,createOrder,link,clock=Date.now}){
    const recent=db.prepare('SELECT COUNT(*) n FROM inbound WHERE sender=? AND created>=?').get(sender,new Date(t-60000).toISOString()).n;
    db.prepare('INSERT INTO inbound(id,sender,body,created,reply) VALUES(?,?,?,?,?)').run(id,sender,'',created,'');
    const keyword=(params.OptOutType||command).toUpperCase();
-   if(stop.has(keyword)){db.prepare('INSERT OR IGNORE INTO optouts VALUES(?)').run(sender);clear(sender);consent(id,sender,'stop',null,created);db.prepare("UPDATE outbox SET state='suppressed' WHERE channel='sms' AND destination=? AND state='pending'").run(sender);return '';}
+   if(stop.has(keyword)){db.prepare('INSERT INTO optouts VALUES(?) ON CONFLICT(phone) DO NOTHING').run(sender);clear(sender);consent(id,sender,'stop',null,created);db.prepare("UPDATE outbox SET state='suppressed' WHERE channel='sms' AND destination=? AND state='pending'").run(sender);return '';}
    if(start.has(keyword)){db.prepare('DELETE FROM optouts WHERE phone=?').run(sender);clear(sender);consent(id,sender,'start',null,created);return '';}
    if(params.OptOutType||db.prepare('SELECT 1 FROM optouts WHERE phone=?').get(sender)||recent>=10)return '';
    if(command==='HELP')return `Ace Boudin Ball Express: ${cfg.publicUrl}. ${instructions}`;

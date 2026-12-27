@@ -40,3 +40,6 @@ The PAY-03 foundation adds private Stripe-hosted invoice access, safe replacemen
 Docs: `AGENTS.md` (Codex onboarding), `docs/HUB.md` (feature workstreams and decisions), `docs/QA.md` (executed tests and launch gates).
 
 Notification queue and signed delivery callbacks: see `docs/MSG-05.md` for the integration, configuration and remaining limitations. No production messaging approval is implied.
+
+## Database foundation (DB-06)
+SQLite remains the default zero-install demo. PostgreSQL/Aiven is selected explicitly with DB_ENGINE=postgres; live mode requires PostgreSQL. Install the optional pg dependency and run approved migrations before starting. See [docs/DB-06.md](docs/DB-06.md) for configuration, TLS, migration commands, readiness, limitations and recovery. No production database has been provisioned or tested.

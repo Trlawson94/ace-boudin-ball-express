@@ -20,7 +20,7 @@ export function createNotificationQueue({db,cfg,notify,clock=Date.now}){
   for(const channel of allowed(r)){
    const dest=channel==='sms'?c.phone:c.email;
    if(type==='order_confirmed'&&channel==='sms'&&c.source==='sms')continue;
-   db.prepare('INSERT OR IGNORE INTO outbox(order_id,channel,kind,destination,message,subject,updated_at) VALUES(?,?,?,?,?,?,?)').run(r.id,channel,kind,dest,m[channel],m.subject,clock());
+   db.prepare('INSERT INTO outbox(order_id,channel,kind,destination,message,subject,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(order_id,channel,kind) DO NOTHING').run(r.id,channel,kind,dest,m[channel],m.subject,clock());
   }
  }
  function suppressReason(n,r){
@@ -38,12 +38,22 @@ export function createNotificationQueue({db,cfg,notify,clock=Date.now}){
   if(kind==='cancelled'&&r.status!=='cancelled')return 'superseded';
   return null;
  }
- // Local single-process worker: a crash after claiming is ambiguous. Do not resend.
- tx(db,()=>{
-  const t=clock();
-  db.prepare("UPDATE notification_attempts SET state='uncertain',reason='interrupted',updated_at=? WHERE state='sending'").run(t);
-  db.prepare("UPDATE outbox SET state='uncertain',last_error='interrupted',updated_at=? WHERE state='sending'").run(t);
- });
+ // In PostgreSQL a different worker may still be sending. Only hold stale
+ // claims uncertain after a conservative five-minute lease; never resend them.
+ function recoverInterrupted(){
+  tx(db,()=>{
+   const t=clock();
+   if(db.engine==='postgres'){
+    const cutoff=t-300000;
+    db.prepare("UPDATE notification_attempts SET state='uncertain',reason='interrupted',updated_at=? WHERE state='sending' AND updated_at<=?").run(t,cutoff);
+    db.prepare("UPDATE outbox SET state='uncertain',last_error='interrupted',updated_at=? WHERE state='sending' AND updated_at<=?").run(t,cutoff);
+   }else{
+    db.prepare("UPDATE notification_attempts SET state='uncertain',reason='interrupted',updated_at=? WHERE state='sending'").run(t);
+    db.prepare("UPDATE outbox SET state='uncertain',last_error='interrupted',updated_at=? WHERE state='sending'").run(t);
+   }
+  });
+ }
+ recoverInterrupted();
  function claim(id){
   return tx(db,()=>{
    const t=clock(),n=db.prepare("SELECT * FROM outbox WHERE id=? AND state='pending' AND attempts<? AND next_attempt_at<=?").get(id,MAX_ATTEMPTS,t);
@@ -70,6 +80,7 @@ export function createNotificationQueue({db,cfg,notify,clock=Date.now}){
  }
  let active;
  async function run(){
+  if(db.engine==='postgres')recoverInterrupted();
   const ids=db.prepare("SELECT id FROM outbox WHERE state='pending' AND attempts<? AND next_attempt_at<=? ORDER BY id LIMIT 30").all(MAX_ATTEMPTS,clock());
   for(const {id} of ids){
    const n=claim(id);if(!n)continue;

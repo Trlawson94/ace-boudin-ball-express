@@ -21,7 +21,7 @@ export function recordCustomer(db,r,s){
  const customer=stripeId(s.customer,'cus_');if(!customer)return;
  const old=db.prepare('SELECT customer_id FROM stripe_payment_customer WHERE order_id=?').get(r.id);
  if(old&&old.customer_id!==customer)fail('Conflicting Stripe customer',409);
- db.prepare('INSERT OR IGNORE INTO stripe_payment_customer VALUES(?,?)').run(r.id,customer);
+ db.prepare('INSERT INTO stripe_payment_customer VALUES(?,?) ON CONFLICT(order_id) DO NOTHING').run(r.id,customer);
 }
 
 // One durable attempt key per order generation. Rotate only after authenticated
@@ -74,7 +74,7 @@ export function recordCharge(db,s,event){
  if(previous&&(previous.intent_id!==intent||previous.amount!==s.amount||previous.currency!==s.currency))fail('Conflicting charge evidence',409);
  const balance=stripeId(s.balance_transaction,'txn_');
  db.prepare(`INSERT INTO stripe_charge_evidence VALUES(?,?,?,?,?,?,?)
- ON CONFLICT(charge_id) DO UPDATE SET refunded=MAX(refunded,excluded.refunded),balance_id=COALESCE(balance_id,excluded.balance_id),event_id=excluded.event_id`).run(charge,intent,s.amount,s.currency,balance,s.amount_refunded,event.id);
+ ON CONFLICT(charge_id) DO UPDATE SET refunded=CASE WHEN stripe_charge_evidence.refunded>=excluded.refunded THEN stripe_charge_evidence.refunded ELSE excluded.refunded END,balance_id=COALESCE(stripe_charge_evidence.balance_id,excluded.balance_id),event_id=excluded.event_id`).run(charge,intent,s.amount,s.currency,balance,s.amount_refunded,event.id);
  return db.prepare('SELECT order_id FROM payment_evidence WHERE intent_id=?').get(intent)?.order_id||null;
 }
 export function recordRefund(db,s,event){
@@ -85,9 +85,9 @@ export function recordRefund(db,s,event){
  const hold=['pending','requires_action','succeeded'].includes(s.status)?1:0;
  const created=Number.isSafeInteger(event.created)?event.created:0;
  db.prepare(`INSERT INTO stripe_refund_evidence VALUES(?,?,?,?,?,?,?,?,?)
- ON CONFLICT(refund_id) DO UPDATE SET intent_id=COALESCE(intent_id,excluded.intent_id),
- hold=MAX(hold,excluded.hold),state=CASE WHEN excluded.event_created>=event_created THEN excluded.state ELSE state END,
- event_id=CASE WHEN excluded.event_created>=event_created THEN excluded.event_id ELSE event_id END,event_created=MAX(event_created,excluded.event_created)`)
+ ON CONFLICT(refund_id) DO UPDATE SET intent_id=COALESCE(stripe_refund_evidence.intent_id,excluded.intent_id),
+ hold=CASE WHEN stripe_refund_evidence.hold>=excluded.hold THEN stripe_refund_evidence.hold ELSE excluded.hold END,state=CASE WHEN excluded.event_created>=stripe_refund_evidence.event_created THEN excluded.state ELSE stripe_refund_evidence.state END,
+ event_id=CASE WHEN excluded.event_created>=stripe_refund_evidence.event_created THEN excluded.event_id ELSE stripe_refund_evidence.event_id END,event_created=CASE WHEN stripe_refund_evidence.event_created>=excluded.event_created THEN stripe_refund_evidence.event_created ELSE excluded.event_created END`)
  .run(refund,intent,charge,s.amount,s.currency,s.status,hold,event.id,created);
  const pi=intent||db.prepare('SELECT intent_id FROM stripe_charge_evidence WHERE charge_id=?').get(charge)?.intent_id;
  return pi?db.prepare('SELECT order_id FROM payment_evidence WHERE intent_id=?').get(pi)?.order_id||null:null;
