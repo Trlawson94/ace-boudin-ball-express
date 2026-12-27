@@ -53,6 +53,25 @@ test('SMS-origin consent is required and CONFIRM acknowledgment is never duplica
  x.db.prepare("UPDATE orders SET status='paid'").run();x.q.enqueue(x.order(),'paid');await x.q.drain();assert.equal(x.rows()[0].state,'simulated');
  }finally{x.db.close();}
 });
+test('a superseded pickup notice is skipped and the current notice still respects opt-out',async()=>{
+ const x=fixture({demo:true,both:true});
+ try{
+  x.db.prepare("UPDATE orders SET status='paid'").run();
+  x.db.prepare('INSERT INTO pickup_times VALUES(?,?,?)').run(orderId,'2099-06-02T17:00:00.000Z',1);
+  x.q.enqueue(x.order(),'pickup_time:1','12:00 PM CDT');
+  x.db.prepare('UPDATE pickup_times SET starts_at=?,revision=?').run('2099-06-02T18:00:00.000Z',2);
+  x.q.enqueue(x.order(),'pickup_time:2','1:00 PM CDT');
+  x.db.prepare('INSERT INTO optouts VALUES(?)').run(phone);
+  await x.q.drain();
+  assert.deepEqual(x.rows().map(({kind,channel,state,last_error})=>[kind,channel,state,last_error]),[
+   ['pickup_time:1','email','suppressed','superseded'],
+   ['pickup_time:1','sms','suppressed','consent_or_contact'],
+   ['pickup_time:2','email','simulated',null],
+   ['pickup_time:2','sms','suppressed','consent_or_contact']
+  ]);
+  assert.match(x.rows()[2].message,/1:00 PM CDT \(Houston time\)/);
+ }finally{x.db.close();}
+});
 test('interrupted sending is held uncertain on worker restart',async()=>{
  const x=fixture();try{x.q.enqueue(x.order(),'order_confirmed');x.db.prepare("UPDATE outbox SET state='sending',attempts=1,attempt_key='interrupted'").run();x.db.prepare("INSERT INTO notification_attempts(attempt_key,outbox_id,number,state,started_at,updated_at) VALUES('interrupted',?,1,'sending',1,1)").run(x.rows()[0].id);
  const q=x.build();await q.drain();assert.equal(x.rows()[0].state,'uncertain');assert.equal(x.db.prepare('SELECT state FROM notification_attempts').get().state,'uncertain');

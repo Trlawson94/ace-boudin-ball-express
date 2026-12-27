@@ -61,7 +61,15 @@ class App extends React.Component{
  openBasket(){this.goMenu(true);}
  async goReview(){if(this.state.busy)return;if(this.attempt){this.setState({step:'review',review:this.attempt.review,error:''},()=>this.focusSection('review-heading'));return;}const items=this.items().map(({id,qty})=>({id,qty}));if(!items.length)return;this.setState({step:'review',review:null,busy:true,error:''},()=>this.focusSection('review-heading'));try{const review=await api('/api/quote',{method:'POST',body:JSON.stringify({items})});this.setState({review,busy:false});}catch(e){this.setState({busy:false,error:e.message});}}
  goCheckout(){if(!this.state.review||this.state.busy)return;this.setState({step:'checkout',error:''},()=>this.focusSection('checkout-heading'));}
- pickupInfo(){const p=this.state.token&&this.state.order?.pickup?this.state.order.pickup:this.state.pickup;return h('div',null,h('p',null,'Pickup only.'),p?.address?h('p',null,p.address):null,p?.hours?h('p',{className:'muted'},p.hours):null,p?.instructions?h('p',{className:'muted'},p.instructions):null,!p?.address||!p?.hours?h('p',{className:'muted'},'Pickup details have not been configured.'):null,h('p',{className:'muted'},'No pickup time is reserved.'),!this.state.token&&p&&!p.acceptingOrders?h('p',{role:'status'},'New pickup orders are currently unavailable.'):null);}
+ pickupInfo(){
+  const {token,order,pickup}=this.state,p=token&&order?.pickup?order.pickup:pickup;
+  const time=order?.pickupTime;
+  return h('div',null,h('p',null,'Pickup only.'),p?.address?h('p',null,p.address):null,p?.hours?h('p',{className:'muted'},p.hours):null,p?.instructions?h('p',{className:'muted'},p.instructions):null,
+   !p?.address||!p?.hours?h('p',{className:'muted'},'Pickup details have not been configured.'):null,
+   time?h('p',null,h('strong',null,'Pickup time '),h('time',{dateTime:time.startsAt},time.label)):
+    h('p',{className:'muted'},'The kitchen will send your pickup time after payment.'),
+   !token&&p&&!p.acceptingOrders?h('p',{role:'status'},'New pickup orders are currently unavailable.'):null);
+ }
  reviewedItems(){return this.state.review?.lines||[];}
  review(){return h('main',{className:'wrap checkout review'},button('← Back to cart',()=>this.openBasket(),{className:'back'}),h('div',{className:'eyebrow'},'STEP 2 / 3'),h('h1',{id:'review-heading',tabIndex:-1},'Review your order'),
   h('div',{className:'checkout-grid'},
