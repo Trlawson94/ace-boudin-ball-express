@@ -38,3 +38,5 @@ Copy `.env.example` to `.env`. Configure approved menu, actual pickup location/h
 The PAY-03 foundation adds private Stripe-hosted invoice access, safe replacement of verified expired/unpaid Checkout Sessions, payment evidence, refund holds and basic reconciliation identifiers. Refund issuance, business cancellation policy, full reconciliation, capacity scheduling, inventory, multi-staff RBAC, verified contact ownership, privacy/retention and delivery receipts are not complete. See `docs/PAY-03.md` for limitations and verification evidence. Do not expose demo staff token publicly. Demo binds loopback; live needs HTTPS reverse proxy, persistent storage, backups and abuse protection. No actual Stripe, Twilio, SendGrid, Aiven or production deployment was tested.
 
 Docs: `AGENTS.md` (Codex onboarding), `docs/HUB.md` (feature workstreams and decisions), `docs/QA.md` (executed tests and launch gates).
+
+Notification queue and signed delivery callbacks: see `docs/MSG-05.md` for the integration, configuration and remaining limitations. No production messaging approval is implied.
