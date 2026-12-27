@@ -34,3 +34,38 @@
 @media(max-width:380px){.figma-grid{grid-template-columns:1fr}.figma-shell{padding:20px 14px}.figma-tile{min-height:170px}.figma-actions{justify-content:stretch}.figma-next{width:100%}}
 
 .figma-product-name{position:relative;text-shadow:0 1px 4px #000,0 1px 2px #000}.figma-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:12px;border:1px solid #ffffff26;border-radius:7px}.figma-selection p{margin:0;font-size:14px}.figma-tile:disabled{opacity:1;cursor:not-allowed}.figma-tile:disabled .figma-product-name{color:#fff}.figma-menu .basket .primary{background:#ff5b00;color:#000}.figma-menu .basket .primary:hover:not(:disabled){background:#ffb891}
+
+/* M03: M02 palette carried into the functional ordering flow; layouts provisional. */
+.customer-flow{--ace-orange:#ff5b00;--ace-frame:#f7894c;--ace-peach:#ffb891;--ace-inter:Inter,Arial,sans-serif;--ace-mono:"IBM Plex Mono",monospace;background:var(--ace-frame);min-height:100vh;font-family:var(--ace-inter)}
+.customer-flow .site-header,.customer-flow footer{background:#000;color:#fff;border-color:#ffffff26}
+.customer-flow .cart-link{border-color:#ffffff40}
+.customer-flow .cart-link span,.customer-flow .brand-mark{background:var(--ace-orange);color:#000}
+.customer-flow .checkout,.customer-flow .tracking{max-width:976px;background:#000;color:#fff;border-radius:20px;margin:28px auto;padding:32px}
+.customer-flow .checkout h1,.customer-flow .tracking h1{font:400 clamp(30px,5vw,42px)/1.18 var(--ace-inter);letter-spacing:0}
+.customer-flow .checkout h2,.customer-flow .tracking h2,.figma-menu .basket h2{font:700 18px/1.4 var(--ace-inter);letter-spacing:0}
+.customer-flow .eyebrow{font-family:var(--ace-mono);color:var(--ace-peach)}
+.customer-flow .panel,.figma-menu .basket{background:#171717;color:#fff;border:1px solid #ffffff26;border-radius:7px}
+.customer-flow .muted,.customer-flow .check,.figma-menu .basket small,.figma-menu .empty{color:#d0d0d0}
+.customer-flow .primary{background:var(--ace-orange);color:#000;border-radius:5px}
+.customer-flow .primary:hover:not(:disabled){background:var(--ace-peach)}
+.customer-flow .secondary,.figma-menu .qty button{background:#171717;color:#fff;border:1px solid #ffffff40}
+.customer-flow .back,.customer-flow .text-action{color:var(--ace-peach)}
+.customer-flow .summary-row,.customer-flow .basket-row,.customer-flow .totals>div{border-color:#ffffff26}
+.customer-flow .panel input:not([type=checkbox]){background:#000;color:#fff;border-color:#ffffff60}
+.customer-flow .progress .done span{background:var(--ace-orange);color:#000}
+.customer-flow .pickup-heading{margin-top:24px}
+.basket-edit{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
+.text-action{background:transparent;border:0;padding:5px 0;text-decoration:underline;font-size:13px}
+.figma-dialog{width:min(440px,calc(100% - 32px));max-height:calc(100% - 32px);padding:0;border:1px solid #ffffff40;border-radius:12px;background:#171717;color:#fff;font-family:var(--ace-inter);overflow:auto}
+.figma-dialog::backdrop{background:#000b}
+.figma-dialog-body{padding:24px}
+.dialog-top,.dialog-quantity,.dialog-total{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.dialog-top h2{font:700 22px/1.25 var(--ace-inter);letter-spacing:0;margin:0}
+.dialog-close{border:1px solid #ffffff40;border-radius:5px;background:transparent;color:#fff;min-width:44px;min-height:44px;font-size:24px}
+.figma-dialog .figma-price,.figma-dialog .figma-meta{margin:12px 0}
+.dialog-quantity,.dialog-total{padding:14px 0;border-top:1px solid #ffffff26}
+.figma-dialog .qty{margin:0}
+.figma-dialog .qty button{background:#000;color:#fff;border-color:#ffffff40}
+.figma-dialog .figma-next{margin-top:12px}
+@media(max-width:760px){.customer-flow .checkout,.customer-flow .tracking{margin:16px 10px;padding:24px 20px}.customer-flow .checkout-grid{grid-template-columns:1fr}}
+@media(max-width:380px){.customer-flow .checkout,.customer-flow .tracking,.figma-dialog-body{padding:16px 14px}}
