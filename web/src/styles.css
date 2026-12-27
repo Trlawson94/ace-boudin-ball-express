@@ -251,6 +251,7 @@
 .pickup-window-choice input:checked+.pickup-window-card{border-color:#ffb891;box-shadow:inset 0 0 28px #f955004a}
 .pickup-window-choice input:focus-visible+.pickup-window-card{outline:2px solid #ffb891;outline-offset:2px}
 .pickup-window-actions{align-items:center;justify-content:space-between}
+.pickup-window-refresh{align-self:flex-start;border:0;background:none;color:#ffb891;padding:4px 0;text-decoration:underline;font:inherit}
 @media(max-width:760px){
  .pickup-window-screen .figma-shell{margin-inline-start:1.5cqw;padding:24px 16px}
  .pickup-window-choice{flex-basis:66%}

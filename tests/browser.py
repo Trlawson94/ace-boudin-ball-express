@@ -43,21 +43,6 @@ with tempfile.TemporaryDirectory() as tmp:
             browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
             for width,height in [(1440,900),(1006,694),(390,844),(320,740)]:
                 page=browser.new_page(viewport={'width':width,'height':height},reduced_motion='reduce'); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-                if width==1006:
-                    page.goto('http://localhost:3137/admin')
-                    page.get_by_label('Staff access token').fill('local-demo-admin')
-                    page.get_by_role('button',name='Load orders').click()
-                    page.get_by_role('button',name='Pickup windows',exact=True).click()
-                    page.get_by_label('Window start (Houston)').fill('2099-06-02T11:00')
-                    page.get_by_label('Window end (Houston)').fill('2099-06-02T11:30')
-                    page.get_by_role('button',name='Publish pickup window').click()
-                    expect(page.get_by_text('Tue, Jun 2, 11:00 AM – 11:30 AM CDT',exact=True)).to_be_visible()
-                    staff={'Authorization':'Bearer local-demo-admin'}
-                    for start,end in [('11:30','12:00'),('12:00','12:30')]:
-                        response=page.request.post('http://localhost:3137/api/admin/pickup-windows',headers=staff,data={
-                            'action':'publish','start':'2099-06-02T'+start,'end':'2099-06-02T'+end,
-                        })
-                        assert response.ok
                 page.goto('http://localhost:3137/')
                 expect(page.get_by_role('heading',name='Full Menu')).to_be_visible()
                 product=page.get_by_role('button',name='Select The ACE Classic')
@@ -147,6 +132,38 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(checkout).to_be_enabled()
                 checkout.click()
                 expect(page.get_by_role('heading',name='When do you want to eat?')).to_be_focused()
+                if width==1006:
+                    expect(page.get_by_text('There are no published pickup windows.',exact=False)).to_be_visible()
+                    manager=browser.new_page()
+                    try:
+                        manager.goto('http://localhost:3137/admin')
+                        manager.get_by_label('Staff access token').fill('local-demo-admin')
+                        manager.get_by_role('button',name='Load orders').click()
+                        manager.get_by_role('button',name='Pickup windows',exact=True).click()
+                        expect(manager.get_by_role('heading',name='Pickup windows')).to_be_focused()
+                        editor=manager.get_by_role('region',name='Pickup windows')
+                        for start,end in [('11:00','11:30'),('11:30','12:00'),('12:00','12:30')]:
+                            editor.get_by_label('Window start (Houston)').fill('2099-06-02T'+start)
+                            editor.get_by_label('Window end (Houston)').fill('2099-06-02T'+end)
+                            editor.get_by_role('button',name='Publish pickup window').click()
+                            expect(editor.get_by_role('status')).to_contain_text('Window published')
+                        page.evaluate("window.dispatchEvent(new Event('focus'))")
+                        expect(page.get_by_role('radio')).to_have_count(3)
+                        page.locator('.pickup-window-choice').first.click()
+                        editor.get_by_role('button',name='Withdraw').first.click()
+                        expect(editor.get_by_role('status')).to_contain_text('Window withdrawn')
+                        page.get_by_role('button',name='Refresh pickup windows').click()
+                        expect(page.get_by_role('radio')).to_have_count(2)
+                        expect(page.get_by_role('button',name='Next ›',exact=True)).to_be_disabled()
+                        expect(page.get_by_role('alert')).to_contain_text('The selected window is no longer available.')
+                        editor.get_by_label('Window start (Houston)').fill('2099-06-02T11:00')
+                        editor.get_by_label('Window end (Houston)').fill('2099-06-02T11:30')
+                        editor.get_by_role('button',name='Publish pickup window').click()
+                        expect(editor.get_by_role('status')).to_contain_text('Window published')
+                        page.get_by_role('button',name='Refresh pickup windows').click()
+                        expect(page.get_by_role('radio')).to_have_count(3)
+                    finally:
+                        manager.close()
                 if width<=1006:
                     page.locator('.pickup-window-choice').first.click()
                     expect(page.get_by_role('radio').first).to_be_checked()

@@ -36,12 +36,17 @@
    }catch(e){this.failure(e);}
   }
   async loadPickupWindows(body){
-   this.setState({busy:true,error:''});
+   this.setState({busy:true,error:'',windowsStatus:''});
    try{
     const result=await this.props.api('/api/admin/pickup-windows',{
      headers:this.headers(),...(body?{method:'POST',body:JSON.stringify(body)}:{})
     });
-    this.setState({windows:result.windows,busy:false});
+    const status=body?.action==='publish'?
+     (result.acceptingOrders===false?'Window published. It will appear in checkout when pickup intake opens.':'Window published to the customer’s checkout picker.'):
+     body?.action==='withdraw'?'Window withdrawn from checkout.':'';
+    this.setState({windows:result.windows,busy:false,windowsStatus:status},()=>{
+     if(!body)document.getElementById('pickup-windows-heading')?.focus();
+    });
     return true;
    }catch(e){this.failure(e);return false;}
   }
@@ -51,9 +56,12 @@
    if(await this.loadPickupWindows({action:'publish',start:data.get('start'),end:data.get('end')}))form.reset();
   }
   pickupWindowEditor(){
-   const {windows,busy}=this.state;
-   return h('section',{className:'panel'},h('h2',null,'Pickup windows'),
-    h('p',null,'Publish Houston-time windows customers can request. Set or revise the final pickup time on each paid order.'),
+   const {windows,busy,windowsStatus,data}=this.state;
+   return h('section',{className:'panel','aria-labelledby':'pickup-windows-heading'},
+    h('h2',{id:'pickup-windows-heading',tabIndex:-1},'Pickup windows'),
+    h('p',null,'Publish Houston-time windows for the checkout picker. The time you save on a paid order updates that customer’s private tracking page.'),
+    data.pickup.acceptingOrders===false?h('p',null,'Pickup intake is paused. Published windows will appear in checkout when intake opens.'):null,
+    windowsStatus?h('p',{role:'status'},windowsStatus):null,
     h('form',{onSubmit:e=>this.publishWindow(e)},
      h('label',null,'Window start (Houston)',h('input',{name:'start',type:'datetime-local',required:true,disabled:busy})),
      h('label',null,'Window end (Houston)',h('input',{name:'end',type:'datetime-local',required:true,disabled:busy})),

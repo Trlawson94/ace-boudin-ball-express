@@ -50,6 +50,11 @@ test('a published Houston pickup window is requested at checkout and the kitchen
   const {data:{windows:[window]}}=await x.post('/api/admin/pickup-windows',publish,x.admin);
   assert.equal(window.startsAt,'2099-06-02T16:00:00.000Z');
   assert.deepEqual((await x.get('/api/pickup-windows')).data.windows,[window]);
+  const settings={address:'',hours:'',instructions:'',disabledItems:[]};
+  await x.post('/api/admin/settings',{...settings,acceptingOrders:false},x.admin);
+  assert.deepEqual((await x.get('/api/pickup-windows')).data,{acceptingOrders:false,windows:[]});
+  assert.deepEqual((await x.get('/api/admin/pickup-windows',{headers:x.admin})).data,{acceptingOrders:false,windows:[window]});
+  await x.post('/api/admin/settings',{...settings,acceptingOrders:true},x.admin);
   const submitted={...valid,pickupWindowId:window.id};
   const {data:{order,token}}=await x.order(submitted,'fixture-pickup-window');
   assert.equal(order.requestedPickup.id,window.id);
