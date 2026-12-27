@@ -1,4 +1,19 @@
-# Historical evidence — not final integrated acceptance
+# QA-08 local development baseline
+
+The authoritative `develop` checkout was `c0fb17a5d3d65bf1d2ce32495eae6dde68242384`. The scoped branch was verified on macOS with Node 22.21.1, demo mode, isolated SQLite and synthetic contacts. The standalone server used `127.0.0.1:3141` because port 3000 was occupied.
+
+| Check | Observed result |
+|---|---|
+| `npm run check` | Passed. |
+| `npm test` | 41 passed, 0 failed or skipped. The original loopback-enabled run had one stale-quote fixture failure. The fixture now submits a truly stale quote, and the replay check restarts the app on the same disposable SQLite file with a changed tax rate. |
+| Standalone HTTP smoke | Readiness returned `{"ready":true}`; the storefront and kitchen dashboard both returned HTTP 200. The automated HTTP suite also exercised authoritative pricing, private tracking, consent, SMS confirmation, demo payment, kitchen authorization and fulfillment, and the notification outbox. |
+| `python3 tests/browser.py` | Passed with Playwright 1.60.0 and Chromium headless shell 148 at 1440×900, 1006×694, 390×844 and 320×740. Checked focus, category filtering, cart persistence, required guest contact, SMS consent, demo payment, staff transitions and private tracking. The initial system Chrome run stalled at navigation. |
+| Screenshot review | Captured storefront, cart, customization and checkout states at the tested sizes. Inspected the 1006×694 menu and 390×844 checkout screenshots. |
+| Figma parity | Blocked. Figma MCP returned the Starter-plan quota error for both design context and screenshot. Direct retrieval returned HTTP 403. Original frames, photography, icons, typography and component states remain unavailable for comparison. |
+
+Release acceptance remains open. Mocked provider coverage is recorded separately from actual Stripe, Twilio, SendGrid and Aiven validation. Full accessibility, cross-browser, recovery and production checks are still pending.
+
+## Historical evidence
 
 # QA evidence — v0.1.0
 
