@@ -88,5 +88,77 @@ with tempfile.TemporaryDirectory() as tmp:
                 else: page.get_by_role('checkbox').check()
                 page.get_by_role('button',name='Continue to demo payment').click();expect(page.get_by_role('heading',name='Awaiting payment')).to_be_visible();page.get_by_role('button',name='Simulate successful payment').click();expect(page.get_by_role('heading',name='Payment confirmed')).to_be_visible();tracking=page.url
                 page.goto('http://localhost:3137/admin');page.get_by_label('Staff access token').fill('local-demo-admin');page.get_by_role('button',name='Load orders').click();card=page.locator('.admin-order').first;card.get_by_role('button',name='Mark In the kitchen').click();card.get_by_role('button',name='Mark Ready for pickup').click();page.goto(tracking);expect(page.get_by_role('heading',name='Ready for pickup')).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;page.close();print(f'PASS {width}x{height}: keyboard focus, filtering, cart persistence, required contact, consent, payment, staff status and tracking')
+            page=browser.new_page(viewport={'width':390,'height':844},reduced_motion='reduce')
+            url='http://localhost:3137'
+            staff={'Authorization':'Bearer local-demo-admin'}
+            settings=page.request.get(url+'/api/admin/settings',headers=staff).json()['settings']
+
+            def set_disabled(ids):
+                response=page.request.post(url+'/api/admin/settings',headers=staff,data={**settings,'disabledItems':ids})
+                assert response.ok
+
+            def add_product(name):
+                page.get_by_role('button',name='Select '+name,exact=True).click()
+                page.get_by_role('button',name='Add to Cart',exact=True).click()
+
+            try:
+                page.goto(url+'/')
+                add_product('The ACE Classic')
+                add_product('Bayou Bites')
+                page.get_by_role('button',name='Cart (2)',exact=True).click()
+                review=page.get_by_role('button',name='Review order',exact=True)
+                set_disabled(['aceclassic'])
+                review.click()
+                basket=page.locator('#basket')
+                expect(basket.get_by_role('heading')).to_be_focused()
+                expect(basket.get_by_text('Currently unavailable.')).to_be_visible()
+                expect(review).to_be_disabled()
+                expect(basket.get_by_role('button',name='Add one The ACE Classic')).to_be_disabled()
+                basket.get_by_role('button',name='Remove The ACE Classic',exact=True).click()
+                expect(review).to_be_enabled()
+                review.click()
+                page.get_by_role('button',name='Continue to checkout').click()
+                page.get_by_label('Email address').fill('qa@example.invalid')
+                set_disabled(['aceclassic','bayoubites'])
+                page.get_by_role('button',name='Continue to demo payment').click()
+                expect(basket.get_by_role('heading')).to_be_focused()
+                expect(basket.get_by_text('Currently unavailable.')).to_be_visible()
+                expect(review).to_be_disabled()
+                assert page.evaluate("sessionStorage.getItem('ace-checkout-attempt')") is None
+                basket.get_by_role('button',name='Remove Bayou Bites',exact=True).click()
+                expect(basket.get_by_text('Your bag is empty.')).to_be_visible()
+                print('PASS unavailable items remain removable after both quote and checkout rejection')
+            finally:
+                set_disabled(settings['disabledItems'])
+                page.close()
+
+            for motion in ['no-preference','reduce']:
+                page=browser.new_page(viewport={'width':390,'height':844},reduced_motion=motion)
+                page.goto(url+'/')
+                rail=page.locator('.figma-grid')
+                tile=page.get_by_role('button',name='Select The ACE Classic')
+                expect(tile).to_be_visible()
+                assert rail.evaluate('(rail) => rail.scrollWidth > rail.clientWidth')
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert rail.evaluate('(rail) => getComputedStyle(rail).overflowY')=='hidden'
+                rail.evaluate('''rail => {
+                  rail.style.scrollSnapType = 'none';
+                  rail.scrollLeft = rail.firstElementChild.offsetWidth / 2;
+                }''')
+                if motion=='no-preference' and page.evaluate("CSS.supports('animation-timeline: view(inline)')"):
+                    expect(tile).to_have_css('animation-name','ace-card-rise, ace-card-fall')
+                    page.wait_for_function('''() => {
+                      const tile = document.querySelector('.figma-tile');
+                      const styles = getComputedStyle(tile);
+                      return styles.translate !== 'none' && Number(styles.opacity) < 1;
+                    }''')
+                    if SCREENSHOT_DIR:
+                        rail.screenshot(path=str(SCREENSHOT_DIR/'390x844-menu-rail-scrolled.png'))
+                else:
+                    expect(tile).to_have_css('animation-name','none')
+                tile.focus()
+                expect(tile).to_have_css('translate','none')
+                print(f'PASS clipped menu rail and keyboard focus with {motion} motion preference')
+                page.close()
             browser.close()
     finally: server.terminate();server.wait(timeout=10)
