@@ -21,13 +21,24 @@ def capture(page,width,height,state,frame=False):
     else:
         page.screenshot(path=str(path),full_page=True,animations='disabled')
 
+def start_demo(db_path):
+    env={**os.environ,'PORT':'3137','PUBLIC_URL':'http://localhost:3137','DEMO_MODE':'true','DB_PATH':db_path,'ADMIN_TOKEN':'local-demo-admin','TAX_BPS':'0'}
+    process=subprocess.Popen(['node','server/index.js'],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    for _ in range(60):
+        try:
+            with urllib.request.urlopen('http://localhost:3137/api/ready',timeout=1):
+                return process
+        except OSError:
+            if process.poll() is not None:
+                break
+            time.sleep(.1)
+    process.terminate()
+    process.wait(timeout=10)
+    raise RuntimeError('The SQLite browser demo did not start')
+
 with tempfile.TemporaryDirectory() as tmp:
-    env={**os.environ,'PORT':'3137','PUBLIC_URL':'http://localhost:3137','DEMO_MODE':'true','DB_PATH':tmp+'/orders.sqlite','ADMIN_TOKEN':'local-demo-admin','TAX_BPS':'0'}
-    server=subprocess.Popen(['node','server/index.js'],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    server=start_demo(tmp+'/orders.sqlite')
     try:
-        for i in range(60):
-            try: urllib.request.urlopen('http://localhost:3137/api/menu',timeout=1); break
-            except OSError: time.sleep(.1)
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
             for width,height in [(1440,900),(1006,694),(390,844),(320,740)]:
@@ -258,6 +269,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 print(f'PASS {width}x{height}: choose food artwork, keyboard, scroll, and menu routing')
                 page.close()
 
+            # Use a separate demo process for the independent location scenario.
+            server.terminate()
+            server.wait(timeout=10)
+            server=start_demo(tmp+'/location.sqlite')
             page=browser.new_page(viewport={'width':1006,'height':694},reduced_motion='reduce')
             page.route('https://www.openstreetmap.org/export/embed.html*',
                        lambda route:route.fulfill(content_type='text/html',body='<p>Map fixture</p>'))
