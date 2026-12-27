@@ -25,8 +25,22 @@ function DesignProduct({product,selected,onSelect}){
 
 class App extends React.Component{
  constructor(p){super(p);this.state={menu:[],tax:0,demo:true,loading:true,cart:readCart(),filter:'Signature Balls',selected:null,selectionQty:1,selectionMode:'add',showBasket:location.hash==='#basket',cartNotice:'',step:'menu',email:'',phone:'',consent:false,error:'',busy:false,order:null,token:new URLSearchParams(location.search).get('order'),demoPay:new URLSearchParams(location.search).get('demoPay')==='1',adminToken:'',adminOrders:null,notifications:[]};this.attempt=location.pathname!='/admin'&&!this.state.token?readAttempt():null;this.state.review=this.attempt?.review||null;this.state.pickup=null;if(this.attempt){this.state.step='checkout';this.state.cart=Object.fromEntries(this.attempt.review.lines.map(x=>[x.id,x.qty]));this.state.error='An earlier checkout may have been submitted. Re-enter the same contact details to retry safely.';}this.submitting=false;}
- componentDidMount(){this.load();if(this.state.token)this.refresh();this.timer=setInterval(()=>{if(this.state.token&&this.state.order&&!this.state.busy)this.refresh(true)},12000);}
- componentWillUnmount(){clearInterval(this.timer);}
+ componentDidMount(){
+  this.load();
+  if(this.state.token)this.refresh();
+  this.refreshVisiblePicker=()=>{if(!document.hidden&&this.state.step==='pickup-window')this.refreshPickupWindows();};
+  window.addEventListener('focus',this.refreshVisiblePicker);
+  document.addEventListener('visibilitychange',this.refreshVisiblePicker);
+  this.timer=setInterval(()=>{
+   if(this.state.token&&this.state.order&&!this.state.busy)this.refresh(true);
+   this.refreshVisiblePicker();
+  },12000);
+ }
+ componentWillUnmount(){
+  clearInterval(this.timer);
+  window.removeEventListener('focus',this.refreshVisiblePicker);
+  document.removeEventListener('visibilitychange',this.refreshVisiblePicker);
+ }
  async load(){try{const m=await api('/api/menu');this.setState({menu:m.items,tax:m.taxBps,demo:m.demo,pickup:m.pickup||null,loading:false});}catch(e){this.setState({error:e.message,loading:false});}}
  async refresh(silent=false){try{const order=await api('/api/orders/'+encodeURIComponent(this.state.token));this.setState({order,error:''});}catch(e){if(!silent)this.setState({error:e.message});}}
  change(id,delta){if(this.attempt||this.state.busy)return;this.setState(s=>{const cart={...s.cart};const n=Math.min(30,Math.max(0,(Number(cart[id])||0)+delta));if(n)cart[id]=n;else delete cart[id];saveCart(cart);return {cart,error:'',review:null};});}
@@ -68,15 +82,33 @@ class App extends React.Component{
  openBasket(){this.goMenu(true);}
  async goReview(){if(this.state.busy)return;if(this.attempt){this.setState({step:'review',review:this.attempt.review,error:''},()=>this.focusSection('review-heading'));return;}const items=this.items().map(({id,qty})=>({id,qty}));if(!items.length)return;this.setState({step:'review',review:null,busy:true,error:''},()=>this.focusSection('review-heading'));try{const review=await api('/api/quote',{method:'POST',body:JSON.stringify({items})});this.setState({review,busy:false});}catch(e){this.setState({busy:false,error:e.message});}}
  goCheckout(){if(!this.state.review||this.state.busy)return;this.setState({step:'checkout',error:''},()=>this.focusSection('checkout-heading'));}
- async choosePickup(message=''){
+ choosePickup(message=''){
   if(!this.state.review||this.state.busy)return;
   if(this.attempt)return this.goCheckout();
-  this.setState({step:'pickup-window',busy:true,error:message,pickupWindows:null},()=>this.focusSection('pickup-window-heading'));
+  this.setState({step:'pickup-window',busy:true,error:message,pickupWindows:null,pickupWindowError:''},()=>{
+   this.focusSection('pickup-window-heading');
+   this.refreshPickupWindows();
+  });
+ }
+ async refreshPickupWindows(){
+  if(this.pickupWindowRequest)return;
+  this.pickupWindowRequest=true;
+  this.setState({refreshingPickupWindows:true,pickupWindowError:''});
   try{
-   const {windows}=await api('/api/pickup-windows');
-   const pickupWindow=windows.find(w=>w.id===this.state.pickupWindow?.id)||null;
-   this.setState({pickupWindows:windows,pickupWindow,pickupDay:pickupWindow?.day||windows[0]?.day,busy:false});
-  }catch(e){this.setState({busy:false,error:e.message});}
+   const {windows,acceptingOrders}=await api('/api/pickup-windows');
+   this.setState(s=>{
+    if(s.step!=='pickup-window')return null;
+    const pickupWindow=windows.find(w=>w.id===s.pickupWindow?.id)||null;
+    const day=windows.some(w=>w.day===s.pickupDay)?s.pickupDay:windows[0]?.day;
+    return {pickupWindows:windows,pickupWindow,pickupDay:day,pickupIntakeOpen:acceptingOrders!==false,busy:false,
+     ...(s.pickupWindow&&!pickupWindow&&acceptingOrders!==false&&{error:'The selected window is no longer available. Choose another window.'})};
+   });
+  }catch(e){
+   if(this.state.step==='pickup-window')this.setState({busy:false,pickupWindowError:e.message});
+  }finally{
+   this.pickupWindowRequest=false;
+   this.setState({refreshingPickupWindows:false});
+  }
  }
  pickupWindowScreen(){
   const s=this.state,windows=s.pickupWindows;
@@ -89,20 +121,22 @@ class App extends React.Component{
      h('p',null,'Request a pickup window in Houston time. The kitchen will confirm or update it after payment.')),
     this.error(),
     s.busy?h('p',{role:'status'},'Loading pickup windows…'):null,
-    !s.busy&&!windows?button('Try again',()=>this.choosePickup(),{className:'secondary'}):null,
+    s.pickupWindowError?h('p',{className:'error',role:'alert'},s.pickupWindowError):null,
     windows?.length?h('section',null,
-     h('label',{className:'pickup-day'},'Pickup date',h('select',{value:s.pickupDay,onChange:e=>this.setState({pickupDay:e.target.value,pickupWindow:null})},
+     h('label',{className:'pickup-day'},'Pickup date',h('select',{value:s.pickupDay,onChange:e=>this.setState({pickupDay:e.target.value,pickupWindow:null,error:''})},
       [...days].map(([day,label])=>h('option',{key:day,value:day},label)))),
      h('fieldset',{className:'pickup-window-rail',key:s.pickupDay,'aria-label':'Pickup windows'},
       shown.map(window=>h('label',{className:'pickup-window-choice',key:window.id},
-       h('input',{type:'radio',name:'requestedPickup',checked:s.pickupWindow?.id===window.id,onChange:()=>this.setState({pickupWindow:window})}),
+       h('input',{type:'radio',name:'requestedPickup',checked:s.pickupWindow?.id===window.id,onChange:()=>this.setState({pickupWindow:window,error:''})}),
        h('span',{className:'pickup-window-card'},
         h('time',{dateTime:window.startsAt},window.startLabel),
         h('time',{dateTime:window.endsAt},window.endLabel)))))):
-     windows?h('p',{role:'status'},'There are no published pickup windows. The kitchen will assign your time.'):null,
+     windows?h('p',{role:'status'},s.pickupIntakeOpen===false?'Pickup ordering is currently paused.':
+      'There are no published pickup windows. The kitchen will assign your time.'):null,
+    !s.busy?button('Refresh pickup windows',()=>this.refreshPickupWindows(),{className:'pickup-window-refresh',disabled:s.refreshingPickupWindows}):null,
     h('div',{className:'figma-actions pickup-window-actions'},
      button('Back to review',()=>this.goReview(),{className:'back',disabled:s.busy}),
-     button('Next ›',()=>this.goCheckout(),{className:'figma-next',disabled:s.busy||!windows||Boolean(windows.length&&!s.pickupWindow)}))));
+     button('Next ›',()=>this.goCheckout(),{className:'figma-next',disabled:s.busy||!windows||s.pickupIntakeOpen===false||Boolean(windows.length&&!s.pickupWindow)}))));
  }
  pickupInfo(){
   const {token,order,pickup}=this.state,p=token&&order?.pickup?order.pickup:pickup;
@@ -113,7 +147,7 @@ class App extends React.Component{
    time?h('p',null,h('strong',null,'Pickup time '),h('time',{dateTime:time.startsAt},time.label)):
     requested?h('p',null,h('strong',null,'Requested pickup window '),requested.label):
      h('p',{className:'muted'},'The kitchen will send your pickup time after payment.'),
-   !token&&this.state.step==='checkout'&&requested&&!this.attempt?button('Change pickup window',()=>this.choosePickup(),{className:'secondary'}):null,
+   !token&&this.state.step==='checkout'&&!this.attempt?button(requested?'Change pickup window':'Choose pickup window',()=>this.choosePickup(),{className:'secondary'}):null,
    !token&&p&&!p.acceptingOrders?h('p',{role:'status'},'New pickup orders are currently unavailable.'):null);
  }
  reviewedItems(){return this.state.review?.lines||[];}

@@ -21,6 +21,8 @@ Migration 004 adds `pickup_times`, one row per order, with the current revision.
 
 Managers can publish or withdraw future windows from **Pickup windows** in the kitchen dashboard. The checkout's **When do you want to eat?** screen lists published windows in Houston time. Stores with no upcoming windows still accept unscheduled requests under the existing intake settings. A selected window is a request, with the final time set by kitchen staff after payment.
 
+Publishing applies to future checkouts. **Save and notify customer** on an order only changes that order. An open picker checks for updates every 12 seconds while visible, when the customer returns to the tab, and when they use **Refresh pickup windows**. It clears a withdrawn selection. Paused intake hides windows from customers and disables continuation from the picker.
+
 `GET /api/pickup-windows` lists current windows when intake is open. Manager-only `GET /api/admin/pickup-windows` lists published windows, and `POST /api/admin/pickup-windows` accepts `{action:"publish",start,end}` in Houston local time or `{action:"withdraw",id}`. The existing kitchen settings and audit tables persist publication. No additional migration is needed beyond migration 004.
 
 Checkout sends an optional `pickupWindowId`. New submissions reject a withdrawn or elapsed window, and successful idempotent replays keep the original snapshot. The kitchen sees the requested window and can confirm its start time or assign another time. Once assigned, the confirmed time replaces the requested window on the customer-facing tracker and is queued for notification. Window capacity limits and delivery policies remain outstanding.

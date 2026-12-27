@@ -132,7 +132,10 @@ export function createApp(cfg,overrides={}){
  try{if(p.startsWith('/api/')&&!p.includes('/webhooks/'))throttle(req);
   if(m==='GET'&&p==='/api/ready'){try{db.prepare('SELECT 1 AS ready').get();return json(res,200,{ready:true});}catch{return json(res,503,{ready:false});}}
   if(m==='GET'&&p==='/api/menu')return json(res,200,{items:catalog(),demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});
-  if(m==='GET'&&p==='/api/pickup-windows')return json(res,200,{windows:cfg.pickup.acceptingOrders===false?[]:pickupWindows(db).map(pickupWindowView)});
+  if(m==='GET'&&p==='/api/pickup-windows'){
+   const acceptingOrders=cfg.pickup.acceptingOrders!==false;
+   return json(res,200,{acceptingOrders,windows:acceptingOrders?pickupWindows(db).map(pickupWindowView):[]});
+  }
   if(m==='POST'&&p==='/api/quote'){const input=await body(req);return json(res,200,reviewQuote(input.items,cfg.taxBps,catalog()));}
   if(m==='POST'&&p==='/api/checkout'){const input=await body(req);const r=await createOrder(input,req.headers['idempotency-key']);void drain();const c=r.status==='awaiting_payment'&&!evidence(r.id)?await checkout(r):{url:link(r)};return json(res,200,{...c,token:r.token,order:view(byId(r.id))});}
   if(m==='GET'&&p.startsWith('/api/orders/')){const r=byToken(p.slice(12));if(!r)fail('Order not found',404);return json(res,200,view(r));}
@@ -164,8 +167,8 @@ export function createApp(cfg,overrides={}){
    if(m==='GET'&&p==='/api/admin/orders')return json(res,200,{...kitchenOrders(db,cfg,view,u.searchParams),actor,pickup:cfg.pickup});
    if(m==='POST'&&p==='/api/admin/status'){const r=advanceOrder(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
    if(m==='POST'&&p==='/api/admin/pickup-time'){const r=assignPickupTime(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
-   if(m==='GET'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:operatingPickupWindows(db,actor)});
-   if(m==='POST'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:updatePickupWindows(db,actor,await body(req))});
+   if(m==='GET'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:operatingPickupWindows(db,actor),acceptingOrders:cfg.pickup.acceptingOrders!==false});
+   if(m==='POST'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:updatePickupWindows(db,actor,await body(req)),acceptingOrders:cfg.pickup.acceptingOrders!==false});
    if(m==='GET'&&p==='/api/admin/settings')return json(res,200,{settings:settings(db,defaults),pickup:cfg.pickup,catalog:catalog(),actor});
    if(m==='POST'&&p==='/api/admin/settings'){const s=saveSettings(db,actor,await body(req),defaults);return json(res,200,{settings:s,pickup:cfg.pickup,catalog:catalog(),actor});}
    if(m==='GET'&&p==='/api/admin/audit')return json(res,200,{records:auditHistory(db,actor,u.searchParams.get('orderId'))});
