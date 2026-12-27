@@ -4,7 +4,7 @@ import {tx} from './db.js';
 import {eligible,paymentEvidence,paymentStatus} from './payments.js';
 import {equal} from './providers.js';
 import {menu} from './menu.js';
-import {getPickupTime,parsePickupTime,pickupTimeView} from './pickup-time.js';
+import {getPickupTime,parsePickupTime,pickupTimeView,pickupWindows,pickupWindowView} from './pickup-time.js';
 
 const now=()=>new Date().toISOString();
 const active=['paid','preparing','ready'];
@@ -120,6 +120,31 @@ export function assignPickupTime(db,cfg,actor,input,enqueue,view){
   audit(db,actor,'pickup_time',order.id,pickupTimeView(prior),assignment);
   enqueue(order,'pickup_time:'+revision,assignment.label);
   return view(order);
+ });
+}
+export function operatingPickupWindows(db,actor){
+ manager(actor);
+ return pickupWindows(db).map(pickupWindowView);
+}
+export function updatePickupWindows(db,actor,input){
+ manager(actor);
+ return tx(db,()=>{
+  const before=pickupWindows(db);
+  let windows;
+  if(input.action==='withdraw'){
+   windows=before.filter(window=>window.id!==input.id);
+   if(windows.length===before.length)fail('Pickup window not found.',404);
+  }else{
+   if(input.action!=='publish')fail('Invalid pickup window action.');
+   const startsAt=parsePickupTime(input.start),endsAt=parsePickupTime(input.end);
+   if(endsAt<=startsAt)fail('The pickup window must end after it starts.');
+   if(before.some(window=>window.startsAt===startsAt&&window.endsAt===endsAt))return before.map(pickupWindowView);
+   windows=[...before,{id:randomUUID(),startsAt,endsAt}].sort((a,b)=>a.startsAt.localeCompare(b.startsAt));
+  }
+  db.prepare('INSERT INTO kitchen_settings(id,payload,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated=excluded.updated')
+   .run('pickup_windows',JSON.stringify(windows),now());
+  audit(db,actor,'pickup_windows',null,before,windows);
+  return windows.map(pickupWindowView);
  });
 }
 export function auditHistory(db,actor,orderId){
