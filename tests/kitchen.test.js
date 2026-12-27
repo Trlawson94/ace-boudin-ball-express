@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {createApp,config} from '../server/index.js';
 import {menu} from '../server/menu.js';
-import {tx} from '../server/db.js';
 test('protected kitchen dashboard, shared intake controls, fulfillment and audit',async()=>{
  const token='fixture-kitchen-token',tokenHash=createHash('sha256').update(token).digest('hex');
  const cfg=config({DEMO_MODE:'true',DB_PATH:':memory:',PORT:'0',STAFF_CREDENTIALS:JSON.stringify([{id:'fixture-staff',role:'kitchen',tokenHash}])});
@@ -30,7 +29,7 @@ test('protected kitchen dashboard, shared intake controls, fulfillment and audit
   const history=await req('/api/admin/audit?orderId='+cmd.id,undefined,cfg.admin);
   assert.equal(history.data.records[0].actor_id,'fixture-staff');
   assert.equal(history.data.records[0].action,'fulfillment');
-  tx(app.db,()=>app.db.prepare("UPDATE orders SET status='ready' WHERE id=?").run(cmd.id));
+  assert.equal((await req('/api/admin/status',{id:cmd.id,expected:'preparing',status:'ready'},token)).status,200);
   assert.equal((await req('/api/admin/status',{id:cmd.id,expected:'ready',status:'completed'},token)).status,200);
  }finally{await app.close();}
 });

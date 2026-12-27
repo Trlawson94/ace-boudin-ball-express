@@ -37,6 +37,8 @@ export function settings(db,defaults){
  return row?JSON.parse(row.payload):{address:defaults?.address||'',hours:defaults?.hours||'',instructions:defaults?.instructions||'',acceptingOrders:defaults?.acceptingOrders!==false,disabledItems:[]};
 }
 export function pickupSettings(db,cfg,defaults){
+ // Preserve the integrated environment-only contract until a manager saves settings.
+ if(defaults&&!db.prepare('SELECT payload FROM kitchen_settings WHERE id=?').get('default'))return {...defaults};
  const s=settings(db,defaults);
  return {address:s.address,hours:s.hours,instructions:s.instructions,acceptingOrders:s.acceptingOrders&&(cfg.demo||(cfg.pickupEnabled??defaults?.acceptingOrders??false)&&Boolean(s.address&&s.hours))};
 }

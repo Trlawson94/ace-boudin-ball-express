@@ -8,11 +8,10 @@ import {staffCredentials,staffActor,settings,pickupSettings,kitchenCatalog,saveS
 import {databaseSettings} from './database-config.js';
 import {createSmsHandler} from './sms.js';
 import {createNotificationQueue} from './notification-queue.js';
-import {menu} from './menu.js';
-import {contact,Problem,fail,nextStatus} from './domain.js';
+import {contact,Problem,fail} from './domain.js';
 import {reviewQuote,assertReview,assertReplay} from './guest-checkout.js';
-import {equal,stripeVerify,stripeCheckout,stripeGet,stripeInvoice,sendNotification,twilioVerify,sendGridVerify} from './providers.js';
-import {stripeId,paymentEvidence,refundHold,eligible,paymentStatus,checkoutMatches,recordCustomer,openCheckout,recordCharge,recordRefund,markAttempt,hostedInvoiceUrl} from './payments.js';
+import {stripeVerify,stripeCheckout,stripeGet,stripeInvoice,sendNotification,twilioVerify,sendGridVerify} from './providers.js';
+import {stripeId,paymentEvidence,refundHold,paymentStatus,checkoutMatches,recordCustomer,openCheckout,recordCharge,recordRefund,markAttempt,hostedInvoiceUrl} from './payments.js';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../web');
 const now=()=>new Date().toISOString();
 export function config(env=process.env){const demo=env.DEMO_MODE!=='false';const port=Number(env.PORT||3000);const cfg={demo,port,publicUrl:(env.PUBLIC_URL||`http://localhost:${port}`).replace(/\/$/,''),dbPath:env.DB_PATH||'data/orders.sqlite',database:databaseSettings(env,demo),taxBps:Number(env.TAX_BPS||0),staff:staffCredentials(env.STAFF_CREDENTIALS),pickupEnabled:demo||env.PICKUP_ORDERS_ENABLED==='true',pickup:{address:(env.PICKUP_ADDRESS||'').trim(),hours:(env.PICKUP_HOURS||'').trim(),instructions:(env.PICKUP_INSTRUCTIONS||'').trim(),acceptingOrders:demo||(env.PICKUP_ORDERS_ENABLED==='true'&&Boolean(env.PICKUP_ADDRESS?.trim())&&Boolean(env.PICKUP_HOURS?.trim()))},admin:env.ADMIN_TOKEN||(demo?'local-demo-admin':''),stripeKey:env.STRIPE_SECRET_KEY,stripeSecret:env.STRIPE_WEBHOOK_SECRET,twilioSid:env.TWILIO_ACCOUNT_SID,twilioToken:env.TWILIO_AUTH_TOKEN,twilioFrom:env.TWILIO_FROM,emailKey:env.SENDGRID_API_KEY,emailFrom:env.EMAIL_FROM,emailWebhookKey:env.SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY};if(!Number.isInteger(cfg.taxBps)||cfg.taxBps<0||cfg.taxBps>10000)throw Error('Invalid TAX_BPS');if(!demo&&(env.CATALOG_APPROVED!=='true'||!cfg.stripeKey||!cfg.stripeSecret||!cfg.twilioSid||!cfg.twilioToken||!cfg.twilioFrom||!cfg.emailKey||!cfg.emailFrom||cfg.admin.length<32||!cfg.publicUrl.startsWith('https://')||env.TAX_BPS===undefined))throw Error('Live mode requires CATALOG_APPROVED=true, all provider credentials, HTTPS PUBLIC_URL, explicit TAX_BPS and a 32+ character ADMIN_TOKEN');return cfg;}
