@@ -5,11 +5,14 @@ The authoritative `develop` checkout was `c0fb17a5d3d65bf1d2ce32495eae6dde682423
 | Check | Observed result |
 |---|---|
 | `npm run check` | Passed. |
+| `npm ci --ignore-scripts --no-audit --no-fund` | Passed with the committed lockfile and installed the pinned optional `pg` 8.16.3. SQLite demo startup still requires no dependency installation. |
 | `npm test` | 41 passed, 0 failed or skipped. The original loopback-enabled run had one stale-quote fixture failure. The fixture now submits a truly stale quote, and the replay check restarts the app on the same disposable SQLite file with a changed tax rate. |
 | Standalone HTTP smoke | Readiness returned `{"ready":true}`; the storefront and kitchen dashboard both returned HTTP 200. The automated HTTP suite also exercised authoritative pricing, private tracking, consent, SMS confirmation, demo payment, kitchen authorization and fulfillment, and the notification outbox. |
 | `python3 tests/browser.py` | Passed with Playwright 1.60.0 and Chromium headless shell 148 at 1440×900, 1006×694, 390×844 and 320×740. Checked focus, category filtering, cart persistence, required guest contact, SMS consent, demo payment, staff transitions and private tracking. The initial system Chrome run stalled at navigation. |
 | Screenshot review | Captured storefront, cart, customization and checkout states at the tested sizes. Inspected the 1006×694 menu and 390×844 checkout screenshots. |
-| Figma parity | Blocked. Figma MCP returned the Starter-plan quota error for both design context and screenshot. Direct retrieval returned HTTP 403. Original frames, photography, icons, typography and component states remain unavailable for comparison. |
+| Figma parity | Deferred by request. Figma MCP returned the Starter-plan quota error for both design context and screenshot. Direct retrieval returned HTTP 403. |
+| Disposable PostgreSQL | Passed on PostgreSQL 17.12 using `pg` 8.16.3. Applied migrations 001–003 with `npm run db:migrate` and reran the same command against the migrated database. `npm run db:test` passed uniqueness and foreign-key checks with rollback. `node db/tests/runtime-smoke.mjs` passed adapter read/write and rollback. |
+| PostgreSQL HTTP smoke | Passed in demo mode with synthetic fixtures. Covered readiness, concurrent same-key checkout replay, signed SMS draft and confirmation, private tracking, the unpaid fulfillment gate, demo payment, kitchen transitions, audit, and the simulated outbox. The rerun used the real demo notification adapter with outbound HTTP blocked and checked both simulated delivery and normal suppression of superseded updates. |
 
 Release acceptance remains open. Mocked provider coverage is recorded separately from actual Stripe, Twilio, SendGrid and Aiven validation. Full accessibility, cross-browser, recovery and production checks are still pending.
 
