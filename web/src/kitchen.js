@@ -8,7 +8,7 @@
   headers(){return {Authorization:'Bearer '+this.state.token};}
   async load(offset=0){
    const seq=++this.request;this.setState({busy:true,error:''});
-   try{const s=this.state,q=new URLSearchParams({status:s.status,source:s.source,q:s.q,offset:String(offset)});
+   try{const s=this.state,q=new URLSearchParams({status:s.status,source:s.source,q:s.q,limit:'50',offset:String(offset)});
     const data=await this.props.api('/api/admin/orders?'+q,{headers:this.headers()});
     if(seq===this.request)this.setState({data,busy:false});
    }catch(e){if(seq===this.request)this.failure(e);}

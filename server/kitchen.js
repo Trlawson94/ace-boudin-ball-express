@@ -77,7 +77,7 @@ export function orderSummary(db,r,cfg,view){
 }
 export function kitchenOrders(db,cfg,view,params){
  const status=params.get('status')||'all',source=params.get('source')||'all',search=(params.get('q')||'').trim().toLowerCase();
- const limit=Number(params.get('limit')||50),offset=Number(params.get('offset')||0);
+ const limit=Number(params.get('limit')||200),offset=Number(params.get('offset')||0);
  if(!['all','active',...states].includes(status)||!['all','web','sms'].includes(source)||search.length>150||!Number.isInteger(limit)||limit<1||limit>200||!Number.isSafeInteger(offset)||offset<0)fail('Invalid order filters');
  const conditions=[],args=[];
  if(status==='active')conditions.push("status IN ('paid','preparing','ready')");
