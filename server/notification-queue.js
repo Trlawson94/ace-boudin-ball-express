@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {tx} from './db.js';
 import {paymentEvidence,refundHold,eligible} from './payments.js';
 import {renderNotification,eligibleChannels,failureDisposition,MAX_ATTEMPTS} from './notifications.js';
+import {getPickupTime} from './pickup-time.js';
 
 const typeOf=kind=>kind.split(':')[0];
 const terminal=new Set(['delivered','failed']);
@@ -14,9 +15,9 @@ export function createNotificationQueue({db,cfg,notify,clock=Date.now}){
   const smsProof=c.source!=='sms'||!!db.prepare("SELECT 1 FROM sms_consent_events WHERE order_id=? AND phone=? AND action='order_confirmed'").get(r.id,c.phone||'');
   return eligibleChannels(c,{}, {sms:!smsProof||optedOut(c.phone||'')});
  }
- function enqueue(r,kind){
+ function enqueue(r,kind,pickupLabel){
   const c=JSON.parse(r.payload),type=typeOf(kind);
-  const m=renderNotification(type,r.id,cfg.publicUrl+'/?order='+r.token);
+  const m=renderNotification(type,r.id,cfg.publicUrl+'/?order='+r.token,pickupLabel);
   for(const channel of allowed(r)){
    const dest=channel==='sms'?c.phone:c.email;
    if(type==='order_confirmed'&&channel==='sms'&&c.source==='sms')continue;
@@ -31,6 +32,10 @@ export function createNotificationQueue({db,cfg,notify,clock=Date.now}){
   if(kind==='payment_failed'){const a=db.prepare('SELECT attempt,state FROM payment_attempts WHERE order_id=? ORDER BY attempt DESC LIMIT 1').get(r.id);if(e||r.status!=='awaiting_payment'||a&&(a.attempt!==Number(n.kind.split(':')[1]||1)||a.state!=='failed'))return 'superseded';}
   if(kind==='order_confirmed'&&(e||r.status!=='awaiting_payment'))return 'superseded';
   if(['paid','preparing','ready'].includes(kind)&&!cfg.demo&&!eligible(db,r))return 'payment_unverified_or_held';
+  if(kind==='pickup_time'){
+   if(hold||!cfg.demo&&!eligible(db,r))return 'payment_unverified_or_held';
+   if(!['paid','preparing','ready'].includes(r.status)||getPickupTime(db,r.id)?.revision!==Number(n.kind.split(':')[1]))return 'superseded';
+  }
   if(kind==='invoice_available'&&!e?.invoice_id)return 'invoice_unverified';
   if(kind==='refund_hold'&&!hold)return 'superseded';
   if(kind==='refunded'&&(!e||!db.prepare("SELECT 1 FROM stripe_refund_evidence r LEFT JOIN stripe_charge_evidence c ON c.charge_id=r.charge_id WHERE r.refund_id=? AND r.state='succeeded' AND (r.intent_id=? OR c.intent_id=?)").get(n.kind.slice('refunded:'.length),e.intent_id,e.intent_id)))return 'refund_unverified';

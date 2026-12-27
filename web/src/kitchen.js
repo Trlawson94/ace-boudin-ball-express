@@ -24,6 +24,17 @@
    try{await this.props.api('/api/admin/status',{method:'POST',headers:this.headers(),body:JSON.stringify({id:o.id,expected:o.status,status:o.next})});await this.load(this.state.data.offset);}
    catch(e){this.failure(e);}
   }
+  async assignPickup(e,o){
+   e.preventDefault();
+   const pickupTime=new FormData(e.currentTarget).get('pickupTime');
+   this.setState({busy:true,error:''});
+   try{
+    await this.props.api('/api/admin/pickup-time',{method:'POST',headers:this.headers(),body:JSON.stringify({
+     id:o.id,pickupTime,expectedRevision:o.pickupTime?.revision??0
+    })});
+    await this.load(this.state.data.offset);
+   }catch(e){this.failure(e);}
+  }
   async operations(){
    this.setState({busy:true,error:''});
    try{const r=await this.props.api('/api/admin/settings',{headers:this.headers()});this.setState({settings:editableSettings(r.settings),catalog:r.catalog,busy:false});}catch(e){this.failure(e);}
@@ -53,7 +64,11 @@
     h('p',{className:'muted'},(o.source==='sms'?'SMS':o.source==='web'?'Website':o.source)+' · Created '+date(o.created)+' · Updated '+date(o.updated)),
     h('ul',{className:'kitchen-items'},o.lines.map(x=>h('li',{key:x.id},x.qty+' × '+x.name+' — '+money(x.qty*x.price)))),
     h('p',null,'Subtotal '+money(o.subtotal)+' · Tax '+money(o.tax)+' · Total '+money(o.total)),
-    h('p',null,p?.address?'Pickup: '+p.address:'Pickup address not recorded',p?.hours?' · '+p.hours:'',p?.instructions?' · '+p.instructions:''),h('p',{className:'muted'},'No pickup slot reserved.'),
+    h('p',null,p?.address?'Pickup: '+p.address:'Pickup address not recorded',p?.hours?' · '+p.hours:'',p?.instructions?' · '+p.instructions:''),
+    o.pickupTime?h('p',null,'Pickup time: ',h('time',{dateTime:o.pickupTime.startsAt},o.pickupTime.label)):h('p',{className:'muted'},'Pickup time pending.'),
+    o.next?h('form',{className:'pickup-assignment',key:o.pickupTime?.revision??0,onSubmit:e=>this.assignPickup(e,o)},
+     h('label',null,'Pickup time (Houston)',h('input',{type:'datetime-local',name:'pickupTime',defaultValue:o.pickupTime?.localTime||'',required:true,disabled:this.state.busy})),
+     h('button',{type:'submit',className:'secondary',disabled:this.state.busy},'Save and notify customer')):null,
     h('details',null,h('summary',null,'Payment and delivery details'),h('p',null,'Order ID: '+o.id),h('p',null,'Session: '+(o.session||'Not recorded')),h('p',null,'Invoice: '+(o.invoice||'Not recorded')),o.payment?h('p',null,'Verified: '+date(o.payment.verified_at)+' · '+money(o.payment.amount)+' · '+o.payment.intent_id):null,
      o.charges.map(c=>h('p',{key:c.charge_id},'Charge '+c.charge_id+' · refunded '+money(c.refunded))),o.refunds.map(r=>h('p',{key:r.refund_id},'Refund '+r.refund_id+' · '+money(r.amount)+' · '+r.state)),
      h('h4',null,'Notifications'),o.deliveries.length?o.deliveries.map((n,i)=>h('p',{key:i},n.channel+' · '+n.kind+' · '+n.state+' · '+n.attempts+' attempts'+(n.last_error?' · '+n.last_error:''))):h('p',null,'None recorded')),

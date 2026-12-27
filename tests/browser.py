@@ -132,7 +132,22 @@ with tempfile.TemporaryDirectory() as tmp:
                 if width>500: page.get_by_label('Mobile number').fill('');page.get_by_label('Email address').fill('qa@example.com')
                 else: page.get_by_role('checkbox').check()
                 page.get_by_role('button',name='Continue to demo payment').click();expect(page.get_by_role('heading',name='Awaiting payment')).to_be_visible();page.get_by_role('button',name='Simulate successful payment').click();expect(page.get_by_role('heading',name='Payment confirmed')).to_be_visible();tracking=page.url
-                page.goto('http://localhost:3137/admin');page.get_by_label('Staff access token').fill('local-demo-admin');page.get_by_role('button',name='Load orders').click();card=page.locator('.admin-order').first;card.get_by_role('button',name='Mark In the kitchen').click();card.get_by_role('button',name='Mark Ready for pickup').click();page.goto(tracking);expect(page.get_by_role('heading',name='Ready for pickup')).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;page.close();print(f'PASS {width}x{height}: keyboard focus, filtering, cart persistence, required contact, consent, payment, staff status and tracking')
+                page.goto('http://localhost:3137/admin')
+                page.get_by_label('Staff access token').fill('local-demo-admin')
+                page.get_by_role('button',name='Load orders').click()
+                card=page.locator('.admin-order').first
+                card.get_by_label('Pickup time (Houston)').fill('2099-06-02T12:30')
+                card.get_by_role('button',name='Save and notify customer').click()
+                expect(card.locator('time')).to_have_attribute('datetime','2099-06-02T17:30:00.000Z')
+                card.get_by_role('button',name='Mark In the kitchen').click()
+                card.get_by_role('button',name='Mark Ready for pickup').click()
+                page.goto(tracking)
+                expect(page.get_by_role('heading',name='Ready for pickup')).to_be_visible()
+                expect(page.locator('time')).to_have_attribute('datetime','2099-06-02T17:30:00.000Z')
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert not errors,errors
+                page.close()
+                print(f'PASS {width}x{height}: storefront, checkout, payment, staff pickup time and private tracking')
             page=browser.new_page(viewport={'width':390,'height':844},reduced_motion='reduce')
             url='http://localhost:3137'
             staff={'Authorization':'Bearer local-demo-admin'}

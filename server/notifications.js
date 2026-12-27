@@ -7,18 +7,20 @@ const templates = Object.freeze({
   invoice_available: ['Invoice linked', 'Your verified invoice has been linked. Open your private order page to access it when available.'],
   refund_hold: ['Order financial update', 'A refund or financial hold has been recorded. Check your private order page for current status.'],
   preparing: ['Preparing your order', 'The kitchen is preparing your order.'],
+  pickup_time: ['Pickup time', 'Open your private order page for the latest pickup details.'],
   ready: ['Ready for pickup', 'Your order is ready for pickup.'],
   completed: ['Order completed', 'Your order is complete. Thank you!'],
   cancelled: ['Order cancelled', 'Your order has been cancelled.'],
   refunded: ['Refund processed', 'A refund has been processed for your order (it may be partial). Your bank may take additional time to post it.'],
 });
-export function renderNotification(kind, orderId, trackingUrl) {
+export function renderNotification(kind, orderId, trackingUrl, pickupLabel) {
   if (!Object.hasOwn(templates, kind)) throw new TypeError('Unknown transactional notification');
   if (typeof orderId !== 'string' || !/^[a-z0-9-]{8,64}$/i.test(orderId)) throw new TypeError('Invalid order ID');
   const url = new URL(trackingUrl);
   if (url.username || url.password || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) throw new TypeError('Invalid tracking URL');
   const [subject, body] = templates[kind];
-  const message = `${brand}: Order ${orderId.slice(0, 8).toUpperCase()}. ${body} ${url.href}`;
+  const pickup=kind==='pickup_time'&&pickupLabel?`Pickup is scheduled for ${pickupLabel} (Houston time). `:'';
+  const message = `${brand}: Order ${orderId.slice(0, 8).toUpperCase()}. ${pickup}${body} ${url.href}`;
   return { subject: `${brand} — ${subject}`, email: message, sms: `${message} Reply STOP to stop texts.` };
 }
 // Supply current preferences and suppression state again immediately before dispatch.
