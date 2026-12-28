@@ -14,6 +14,12 @@ The admin sidebar separates Orders, Food & prices, Pickup windows, Operating set
 
 Manager-only `GET /api/admin/catalog` returns `{items,categories}`. Each item includes its current revision, price in integer cents, archive flag and any legacy availability override. `POST /api/admin/catalog` accepts `action: "save"` with the item fields, `revision` and `create: true` for new items, or `action: "archive"` / `"restore"` with the item ID and revision. Stale writes return 409. The public menu returns active listings in `items` and unavailable archive references in `retiredItems` for saved bags. The same catalog supplies web and SMS pricing. Catalog saves and audit entries share a transaction and use existing tables on both SQLite and PostgreSQL.
 
+### Product photos
+
+Use the thumbnail control on a food item or the **Product image** field when creating or editing it. The editor accepts JPEG, PNG and WebP files up to 10 MB and saves a JPEG up to 1200 px per side and 384 KB. Preview, replace or remove a photo before saving the item. Removing an uploaded photo returns items with built-in artwork to that artwork. Uploaded photos appear on the storefront card and in the product details.
+
+The manager catalog save accepts optional `image` with the JPEG bytes encoded as base64. Omit it to retain the image or send `null` to remove it. Image changes and the catalog audit record commit in the same transaction. API listings return the photo URL, and image bytes stay in the existing SQLite or PostgreSQL database under a separate settings key. No new database migration, image host or environment variables are required.
+
 ## Persistence
 Migration 003 adds kitchen_settings and kitchen_audit plus indexes; SQLite and PostgreSQL use the same prepared SQL/transaction interface. Run approved PG migrations before app startup. No production migration run. Restrict runtime grants to SELECT/INSERT/UPDATE on settings and SELECT/INSERT on audit; do not grant audit update/delete. Orders, payments, notifications and catalog share the current runtime database.
 

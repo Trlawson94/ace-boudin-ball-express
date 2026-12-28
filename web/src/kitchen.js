@@ -10,8 +10,30 @@
   mapLatitude:settings.mapPin?String(settings.mapPin.latitude):'',
   mapLongitude:settings.mapPin?String(settings.mapPin.longitude):''
  });
+ async function preparePhoto(file){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024){
+   throw Error('Choose a JPEG, PNG, or WebP image up to 10 MB.');
+  }
+  const bitmap=await createImageBitmap(file);
+  try{
+   const canvas=document.createElement('canvas');
+   const scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height));
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+   canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   const context=canvas.getContext('2d',{alpha:false});
+   context.fillStyle='#fff';
+   context.fillRect(0,0,canvas.width,canvas.height);
+   context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   for(const quality of [.86,.72,.54,.36,.2]){
+    const image=canvas.toDataURL('image/jpeg',quality).slice('data:image/jpeg;base64,'.length);
+    if(image&&image.length<=524288)return image;
+   }
+   throw Error('Choose a smaller product photo.');
+  }finally{bitmap.close();}
+ }
+ const foodState=item=>item.archived?'Archived':item.available&&!item.pausedInSettings?'Available':'Paused';
  class KitchenDashboard extends React.Component{
-  constructor(p){super(p);this.state={token:'',data:null,status:'active',source:'all',q:'',busy:false,error:'',settings:null,catalog:[],audit:null,section:'orders',food:null,draft:null,foodStatus:'',settingsStatus:''};this.request=0;}
+  constructor(p){super(p);this.state={token:'',data:null,status:'active',source:'all',q:'',busy:false,error:'',settings:null,catalog:[],audit:null,section:'orders',food:null,draft:null,foodStatus:'',settingsStatus:'',foodQuery:'',foodFilter:'all',photoBusy:false,photoError:''};this.request=0;}
   headers(){return {Authorization:'Bearer '+this.state.token};}
   async load(offset=0){
    const seq=++this.request;this.setState({busy:true,error:''});
@@ -93,7 +115,7 @@
    ...s.settings,[key]:value,
    ...(key==='address'&&value.trim()!==s.settings.address.trim()?{mapLatitude:'',mapLongitude:''}:{})
   }}));}
-  logout(){this.request++;this.setState({token:'',data:null,settings:null,windows:null,catalog:[],audit:null,section:'orders',food:null,draft:null,busy:false,error:''});}
+  logout(){this.request++;this.setState({token:'',data:null,settings:null,windows:null,catalog:[],audit:null,section:'orders',food:null,draft:null,busy:false,error:'',foodQuery:'',foodFilter:'all'});}
   order(o){
    const {money,labels}=this.props,p=o.pickup;
    return h('article',{className:'panel admin-order kitchen-order',key:o.id},
@@ -117,20 +139,51 @@
    try{
     const food=await this.props.api('/api/admin/catalog',{headers:this.headers(),...(change?{method:'POST',body:JSON.stringify(change)}:{})});
     const foodStatus=change?{save:'Menu item saved.',archive:'Menu item removed from ordering.',restore:'Menu item restored.'}[change.action]:'';
-    this.setState({food,busy:false,foodStatus,draft:null},()=>{
+    this.setState({food,busy:false,foodStatus,draft:null,...(change?.create?{foodQuery:'',foodFilter:'all'}:{})},()=>{
      if(change)document.getElementById('food-heading')?.focus();
     });
    }catch(e){this.failure(e);}
   }
-  editFood(item){
+  editFood(item,focusId='food-name'){
    const draft=item?{...item,price:(item.price/100).toFixed(2),create:false}:blankItem;
-   this.setState({draft,foodStatus:'',error:''},()=>document.getElementById('food-name')?.focus());
+   this.setState({draft,foodStatus:'',error:'',photoError:''},()=>document.getElementById(focusId)?.focus());
   }
   patchFood(key,value){
    this.setState(({draft})=>({draft:{...draft,[key]:value}}));
   }
+  async choosePhoto(e){
+   const input=e.currentTarget,file=input.files[0];
+   if(!file)return;
+   input.value='';
+   this.setState({photoBusy:true,photoError:''});
+   try{this.patchFood('image',await preparePhoto(file));}
+   catch(error){this.setState({photoError:error.message||'The photo could not be read.'});}
+   finally{this.setState({photoBusy:false});}
+  }
+  photoField(draft,disabled){
+   const {photoBusy,photoError}=this.state;
+   const source=typeof draft.image==='string'?'data:image/jpeg;base64,'+draft.image:
+    this.props.productImage(draft.image===null?{...draft,imageUrl:null}:draft);
+   return h('div',{className:'kitchen-photo-editor'},
+    h('div',{className:'kitchen-photo-preview'},source?h('img',{src:source,alt:'Product image preview'}):h('span',null,'No photo')),
+    h('div',null,
+     h('label',{htmlFor:'food-photo'},'Product image'),
+     h('input',{id:'food-photo',type:'file',accept:'image/jpeg,image/png,image/webp',disabled,'aria-describedby':'food-photo-help',onChange:e=>this.choosePhoto(e)}),
+     h('small',{id:'food-photo-help',className:'muted'},'JPEG, PNG, or WebP, up to 10 MB. Saves with the item.'),
+     photoBusy?h('p',{role:'status'},'Preparing photo…'):null,
+     photoError?h('p',{role:'alert',className:'kitchen-photo-error'},photoError):null,
+     draft.image||draft.imageUrl&&draft.image!==null?h('button',{className:'secondary',type:'button',disabled,onClick:()=>{
+      this.patchFood('image',draft.imageUrl?null:undefined);
+      this.setState({photoError:''});
+     }},'Remove image'):null,
+     draft.image===null||draft.image?h('button',{className:'secondary',type:'button',disabled,onClick:()=>{
+      this.patchFood('image',undefined);
+      this.setState({photoError:''});
+     }},'Undo photo change'):null));
+  }
   saveFood(e){
    e.preventDefault();
+   if(this.state.photoBusy)return;
    const draft=this.state.draft, amount=draft.price.trim();
    if(!/^\d{1,6}(?:\.\d{1,2})?$/.test(amount)){
     this.setState({error:'Enter a USD price with up to two decimal places.'});
@@ -143,6 +196,7 @@
    const categories=[...new Set([...food.categories,draft.category].filter(Boolean))];
    return h('form',{className:'panel kitchen-food-form',onSubmit:e=>this.saveFood(e)},
     h('h3',null,draft.create?'New food item':'Edit '+draft.name),
+    this.photoField(draft,busy),
     h('div',{className:'kitchen-food-fields'},
      field('Item name','food-name',draft.name,v=>this.patchFood('name',v),{required:true,maxLength:100,disabled:busy}),
      field('Menu code (for SMS)','food-code',draft.id,v=>this.patchFood('id',v),{required:true,readOnly:!draft.create,pattern:'[a-z]{1,32}',maxLength:32,disabled:busy}),
@@ -156,11 +210,16 @@
      h('button',{className:'secondary',type:'button',disabled:busy,onClick:()=>this.setState({draft:null,error:''},()=>document.getElementById('food-heading')?.focus())},'Cancel')));
   }
   foodRow(item,disabled){
-   const action=item.archived?'restore':'archive', label=item.archived?'Restore':'Archive';
+   const action=item.archived?'restore':'archive', label=item.archived?'Restore':'Archive',status=foodState(item),source=this.props.productImage(item);
+   const thumbnail=source?h('img',{src:source,alt:'',loading:'lazy',decoding:'async'}):h('span',null,item.archived?'No photo':'Add photo');
    return h('li',{key:item.id},
-    h('div',null,h('strong',null,item.name),h('small',{className:'muted'},item.category+' · '+item.unit+' · '+item.id)),
+    h('div',{className:'kitchen-item-identity'},
+     item.archived?h('div',{className:'kitchen-item-thumbnail'},thumbnail):
+      h('button',{type:'button',className:'kitchen-item-thumbnail',disabled,'aria-label':(source?'Change':'Add')+' photo for '+item.name,
+       onClick:()=>this.editFood(item,'food-photo')},thumbnail),
+     h('div',null,h('strong',null,item.name),h('small',{className:'muted'},item.category+' · '+item.unit+' · '+item.id))),
     h('div',{className:'kitchen-catalog-price'},h('strong',null,this.props.money(item.price)),
-     h('small',{className:'kitchen-tag'},item.archived?'Archived':item.available&&!item.pausedInSettings?'Available':'Paused')),
+     h('small',{className:'kitchen-tag','data-state':status},status)),
     h('div',{className:'kitchen-catalog-actions'},
      item.archived?null:h('button',{className:'secondary',disabled,'aria-label':'Edit '+item.name,onClick:()=>this.editFood(item)},'Edit'),
      h('button',{className:'secondary',disabled,'aria-label':label+' '+item.name,onClick:()=>{
@@ -168,14 +227,22 @@
      }},label)));
   }
   foodEditor(){
-   const {food,draft,busy,foodStatus}=this.state;
+   const {food,draft,busy,foodStatus,foodQuery,foodFilter,photoBusy}=this.state;
+   const query=foodQuery.trim().toLowerCase();
+   const items=food?.items.filter(item=>(foodFilter==='all'||foodState(item)===foodFilter)&&
+    [item.name,item.category,item.id].some(value=>value.toLowerCase().includes(query)));
+
    return h('section',{'aria-labelledby':'food-heading'},
     h('div',{className:'kitchen-section-header'},h('div',null,h('h2',{id:'food-heading',tabIndex:-1},'Food & prices'),
      h('p',{className:'muted'},'Manage the menu used for website and SMS orders.')),
      food&&!draft?h('button',{className:'primary',disabled:busy,onClick:()=>this.editFood()},'Add food item'):null),
     foodStatus?h('p',{className:'kitchen-feedback',role:'status'},foodStatus):null,
-    food&&draft?this.foodForm(food,draft,busy):null,
-    food?h('div',{className:'panel kitchen-catalog'},h('ul',null,food.items.map(item=>this.foodRow(item,busy||Boolean(draft))))):null);
+    food&&draft?this.foodForm(food,draft,busy||photoBusy):null,
+    food?h('div',{className:'panel kitchen-catalog'},
+     h('div',{className:'kitchen-catalog-toolbar'},
+      field('Search catalog','food-search',foodQuery,v=>this.setState({foodQuery:v}),{type:'search',placeholder:'Name, category, or menu code'}),
+      select('Availability','food-filter',foodFilter,[['all','All items'],['Available','Available'],['Paused','Paused'],['Archived','Archived']],v=>this.setState({foodFilter:v}))),
+     items.length?h('ul',null,items.map(item=>this.foodRow(item,busy||Boolean(draft)))):h('p',{className:'kitchen-catalog-empty'},'No food items match your filters.')):null);
   }
   openSection(section){
    this.setState({section,error:'',draft:null,foodStatus:'',settingsStatus:''},()=>{
@@ -236,15 +303,15 @@
    const sections=d.actor.role==='manager'?navigation:navigation.slice(0,1);
    return h('main',{className:'wrap admin kitchen-dashboard'},
     h('header',{className:'kitchen-header'},h('div',null,h('h1',null,'Kitchen dashboard'),h('p',{className:'muted'},d.actor.id+' · '+d.actor.role)),
-     h('div',{className:'kitchen-row'},h('button',{className:'secondary',disabled:s.busy,onClick:()=>this.refreshSection()},'Refresh'),
-      h('button',{className:'secondary',disabled:s.busy,onClick:()=>this.logout()},'Sign out'))),
+     h('div',{className:'kitchen-row'},h('button',{className:'secondary',disabled:s.busy||s.photoBusy||Boolean(s.draft),onClick:()=>this.refreshSection()},'Refresh'),
+      h('button',{className:'secondary',disabled:s.busy||s.photoBusy,onClick:()=>this.logout()},'Sign out'))),
     h('div',{className:'kitchen-workspace'},
      h('nav',{className:'kitchen-navigation','aria-label':'Admin sections'},sections.map(([id,label])=>
-      h('button',{key:id,type:'button',disabled:s.busy,'aria-current':s.section===id?'page':undefined,onClick:()=>this.openSection(id)},label))),
+      h('button',{key:id,type:'button',disabled:s.busy||s.photoBusy,'aria-current':s.section===id?'page':undefined,onClick:()=>this.openSection(id)},label))),
      h('div',{className:'kitchen-content'},error,s.busy?h('p',{className:'muted',role:'status'},'Working…'):null,
-      s.section==='orders'?this.orderBoard():d.actor.role!=='manager'?null:
+      h('div',{className:'kitchen-section-view',key:s.section},s.section==='orders'?this.orderBoard():d.actor.role!=='manager'?null:
        s.section==='food'?this.foodEditor():s.section==='settings'?this.operatingSettings():
-       s.section==='windows'?(s.windows?this.pickupWindowEditor():h('h2',{id:'windows-heading',tabIndex:-1},'Pickup windows')):this.auditPanel())));
+       s.section==='windows'?(s.windows?this.pickupWindowEditor():h('h2',{id:'windows-heading',tabIndex:-1},'Pickup windows')):this.auditPanel()))));
   }
  }
  window.KitchenDashboard=KitchenDashboard;

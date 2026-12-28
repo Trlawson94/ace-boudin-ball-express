@@ -307,6 +307,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 boudin=carousel.get_by_role('radio',name='Boudin Balls')
                 fries=carousel.get_by_role('radio',name='Cajun Fries')
                 expect(wings).to_have_attribute('aria-checked','true')
+                if page.evaluate("CSS.supports('animation-timeline', 'view(inline)')"):
+                    expect(wings.locator('img')).to_have_css(
+                        'animation-name','ace-carousel-pan' if motion == 'no-preference' else 'none')
                 page.wait_for_function("""() => {
                   const art = [...document.querySelectorAll('.figma-food-card img')];
                   return art.length === 4 && art.every(image => image.complete && image.naturalWidth > 0);

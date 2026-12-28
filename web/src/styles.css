@@ -290,3 +290,112 @@
  .kitchen-food-fields,.kitchen-catalog li{grid-template-columns:minmax(0,1fr)}
  .kitchen-catalog-price{display:flex;align-items:center;gap:10px}
 }
+
+/* Kitchen workspace */
+.admin-flow{
+ --admin-surface:#fff;
+ --admin-border:#e6e3df;
+ --admin-muted:#615c56;
+ --admin-accent:#a9341c;
+ background:#f4f2ee;
+ min-height:100vh;
+}
+.admin-flow .site-header{background:var(--admin-surface);border-color:var(--admin-border)}
+.admin-flow .nav-wrap{min-height:66px;max-width:1380px}
+.admin-flow .demo-banner{background:#f4e8d8;color:#614321}
+.admin-flow .kitchen-dashboard{max-width:1380px;padding-block:32px 60px}
+.kitchen-dashboard :is(h1,h2,h3){font-family:var(--ace-inter);letter-spacing:-.035em}
+.kitchen-dashboard h1{font-size:clamp(1.8rem,4vw,2.55rem)}
+.kitchen-dashboard h2{font-size:clamp(1.4rem,3vw,1.9rem)}
+.kitchen-dashboard .muted{color:var(--admin-muted)}
+.kitchen-dashboard .panel{border-color:var(--admin-border);background:var(--admin-surface);border-radius:14px}
+.kitchen-header{padding-bottom:18px;border-bottom:1px solid var(--admin-border)}
+.kitchen-dashboard .primary{background:var(--admin-accent);color:#fff;border-radius:8px}
+.kitchen-dashboard .primary:hover:not(:disabled){background:#852713}
+.kitchen-dashboard .secondary{background:var(--admin-surface);border-color:var(--admin-border);border-radius:8px}
+.kitchen-navigation{background:#211d1b;padding:8px;border-radius:14px;box-shadow:0 5px 18px #20140c14}
+.kitchen-navigation button{font-size:14px;padding-inline:14px}
+.kitchen-navigation button[aria-current=page]{background:#483125}
+.kitchen-content :is(.kitchen-order,.kitchen-filters){margin-bottom:0}
+.kitchen-dashboard form :is(input,textarea,select):focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
+.kitchen-food-form h3{margin-bottom:18px}
+.kitchen-photo-editor{
+ display:grid;grid-template-columns:minmax(100px,148px) minmax(0,1fr);gap:16px;align-items:center;
+ border:1px solid var(--admin-border);border-radius:12px;padding:12px;background:#faf8f5
+}
+.kitchen-photo-preview,.kitchen-item-thumbnail{
+ display:grid;place-items:center;overflow:hidden;border-radius:9px;background:#efebe6;color:var(--admin-muted);font-size:12px
+}
+.kitchen-photo-preview{aspect-ratio:4/3}
+.kitchen-photo-preview img,.kitchen-item-thumbnail img{width:100%;height:100%;object-fit:cover}
+.kitchen-photo-editor label:not(.check){margin:0 0 6px}
+.kitchen-photo-editor #food-photo{max-width:100%;font-size:.875rem}
+.kitchen-photo-editor #food-photo-help{margin-top:7px}
+.kitchen-photo-editor button{margin-right:8px}
+.kitchen-photo-error{color:#8a2413;margin:8px 0 0}
+.kitchen-catalog{padding:0 18px}
+.kitchen-catalog-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(120px,180px);gap:14px;padding:12px 0;border-bottom:1px solid var(--admin-border)}
+.kitchen-catalog-toolbar label:not(.check){margin:0;font-size:.83rem}
+.kitchen-catalog-toolbar select{display:block;width:100%;min-height:46px;padding:8px;border:1px solid #b8aa96;border-radius:8px;font:inherit;background:#fff}
+.kitchen-item-identity{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:center}
+.kitchen-item-thumbnail{width:64px;height:52px;font-size:10px;border:1px solid var(--admin-border);padding:0}
+.kitchen-catalog li+li{border-color:var(--admin-border)}
+.kitchen-catalog-empty{margin:16px 0;color:var(--admin-muted)}
+.kitchen-catalog .kitchen-tag{border:0;background:#f0eeea;color:#55504a;border-radius:30px;padding:2px 8px}
+.kitchen-catalog .kitchen-tag[data-state=Available]{background:#e6f1e7;color:#214c2c}
+.kitchen-catalog .kitchen-tag[data-state=Paused]{background:#fff0dc;color:#774217}
+.product-dialog-image{display:block;width:100%;height:auto;max-height:clamp(100px,28vh,230px);object-fit:cover;border-radius:8px;margin:12px 0}
+@media(max-width:760px){
+ .admin-flow .kitchen-dashboard{padding-block:24px 40px}
+ .kitchen-navigation{gap:3px}
+ .kitchen-navigation button{padding-inline:9px}
+}
+@media(max-width:480px){
+ .kitchen-photo-editor,.kitchen-catalog-toolbar{grid-template-columns:minmax(0,1fr)}
+ .kitchen-photo-preview{width:min(100%,170px)}
+ .kitchen-item-identity{grid-template-columns:54px minmax(0,1fr)}
+ .kitchen-item-thumbnail{width:54px;height:46px}
+}
+
+/* Transform and opacity motion, with native scroll timelines when supported. */
+@media(prefers-reduced-motion:no-preference){
+ .admin-flow{--admin-ease:cubic-bezier(.22,1,.36,1)}
+ .kitchen-section-view,.kitchen-food-form{
+  animation:ace-workspace-enter 260ms var(--admin-ease) both;
+ }
+ .kitchen-food-form .kitchen-photo-preview img{animation:ace-workspace-enter 240ms var(--admin-ease) both}
+ .kitchen-dashboard :is(.primary,.secondary,.kitchen-navigation button){
+  transition:background-color 160ms ease,border-color 160ms ease,translate 190ms var(--admin-ease),scale 180ms var(--admin-ease);
+ }
+ .kitchen-dashboard :is(.primary,.secondary):active:not(:disabled){scale:.97}
+ .customer-flow .figma-tile,.customer-flow .pickup-window-card{
+  transition:scale 240ms var(--ace-motion-ease),border-color 180ms ease;
+ }
+ .customer-flow .figma-selector-card{transition:translate 230ms var(--ace-motion-ease),scale 170ms var(--ace-motion-ease),border-color 170ms ease}
+ .customer-flow .figma-selector-card img{transition:scale 280ms var(--ace-motion-ease)}
+ @media(hover:hover) and (pointer:fine){
+  .kitchen-dashboard :is(.primary,.secondary):hover:not(:disabled){translate:0 -2px}
+  .kitchen-catalog li:hover{background:#faf8f5}
+  .customer-flow .figma-tile:hover:not(:disabled),.customer-flow .pickup-window-choice:hover .pickup-window-card{scale:1.018}
+  .customer-flow .figma-selector-card:hover:not(:disabled){translate:0 -4px}
+  .customer-flow .figma-selector-card:hover:not(:disabled) img{scale:1.07}
+  .customer-flow .figma-tile-photo:hover:not(:disabled) .figma-product-art{scale:1.065}
+ }
+ @supports (animation-timeline:view()) and (animation-range:entry 0% entry 85%){
+  .customer-flow .basket-row:not(:focus-within),.customer-flow .figma-location-map:not(:focus-within){
+   animation:ace-scroll-rise linear both;
+   animation-timeline:view();
+   animation-range:entry 0% entry 85%;
+  }
+ }
+ @supports (animation-timeline:view(inline)) and (animation-range:entry 0% exit 100%){
+  .figma-food-card:not(:focus-within) img{
+   animation:ace-carousel-pan linear both;
+   animation-timeline:view(inline);
+   animation-range:entry 0% exit 100%;
+  }
+ }
+ @keyframes ace-workspace-enter{from{opacity:.6;translate:0 9px}to{opacity:1;translate:none}}
+ @keyframes ace-scroll-rise{from{opacity:.65;translate:0 12px}to{opacity:1;translate:none}}
+ @keyframes ace-carousel-pan{from{transform:scale(1.08) translateX(3%)}to{transform:scale(1.08) translateX(-3%)}}
+}
