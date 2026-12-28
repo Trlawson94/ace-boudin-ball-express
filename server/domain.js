@@ -1,10 +1,10 @@
 import {menu} from './menu.js';
 export class Problem extends Error {constructor(status,message){super(message);this.status=status;}}
 export const fail=(message,status=400)=>{throw new Problem(status,message)};
-export function quote(items,taxBps=0){
+export function quote(items,taxBps=0,catalog=menu){
  if(!Array.isArray(items)||!items.length||items.length>30)fail('Choose at least one menu item.');
- const counts=new Map();for(const i of items){if(!i||typeof i.id!=='string'||!Number.isInteger(i.qty)||i.qty<1||i.qty>30||!menu.some(m=>m.id===i.id))fail('Invalid menu item or quantity.');counts.set(i.id,(counts.get(i.id)||0)+i.qty);}
- const lines=[...counts].map(([id,qty])=>{if(qty>30)fail('Maximum 30 per item.');const m=menu.find(m=>m.id===id);return {id,name:m.name,qty,price:m.price};});
+ const counts=new Map();for(const i of items){if(!i||typeof i.id!=='string'||!Number.isInteger(i.qty)||i.qty<1||i.qty>30||!catalog.some(m=>m.id===i.id))fail('Invalid menu item or quantity.');counts.set(i.id,(counts.get(i.id)||0)+i.qty);}
+ const lines=[...counts].map(([id,qty])=>{if(qty>30)fail('Maximum 30 per item.');const m=catalog.find(m=>m.id===id);return {id,name:m.name,qty,price:m.price};});
  const subtotal=lines.reduce((s,l)=>s+l.price*l.qty,0);const tax=Math.round(subtotal*taxBps/10000);return {lines,subtotal,tax,total:subtotal+tax};
 }
 export function phoneNumber(v){if(typeof v!=='string')return '';let p=v.trim().replace(/[\s().-]/g,'');if(/^\d{10}$/.test(p))p='+1'+p;if(/^1\d{10}$/.test(p))p='+'+p;return /^\+[1-9]\d{7,14}$/.test(p)?p:'';}

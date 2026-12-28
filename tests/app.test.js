@@ -1,7 +1,7 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {createHmac} from 'node:crypto';import {createApp,config} from '../server/index.js';import {quote,contact,parseText} from '../server/domain.js';import {stripeVerify,twilioVerify} from '../server/providers.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createHash,createHmac} from 'node:crypto';import {createApp,config} from '../server/index.js';import {quote,contact,parseText} from '../server/domain.js';import {stripeVerify,twilioVerify} from '../server/providers.js';
 import {parsePickupTime} from '../server/pickup-time.js';
 const valid={items:[{id:'classic',qty:2}],contact:{email:'test@example.com'}};
-async function setup(live=false){const cfg={...config({DEMO_MODE:'true',DB_PATH:':memory:',PORT:'0',TWILIO_AUTH_TOKEN:'test-twilio',TAX_BPS:'825'}),demo:!live,stripeSecret:'test-stripe',publicUrl:'https://example.test'};const sessions=new Map();let serial=0;let invoiceDetails;const app=createApp(cfg,{stripeCreate:async(c,o)=>{const prior=[...sessions.values()].find(s=>s.key===o.paymentAttemptKey);if(prior)return prior;const id='cs_'+o.id+(o.paymentAttemptKey===o.id?'':'_'+(++serial));const s={id,key:o.paymentAttemptKey,url:'https://checkout.stripe.test/'+id,status:'open',payment_status:'unpaid',mode:'payment',client_reference_id:o.id,metadata:{order_id:o.id},amount_total:o.total,currency:'usd'};sessions.set(id,s);return s;},getSession:async(c,id)=>sessions.get(id),getInvoice:async()=>invoiceDetails,notify:async()=>({})});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${app.server.address().port}`;const get=async(path,options={})=>{const r=await fetch(base+path,options);return {status:r.status,data:r.headers.get('content-type')?.includes('json')?await r.json():await r.text()}};const post=(path,b,headers={})=>get(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(b)});const order=(b=valid,key='test-request-1')=>post('/api/checkout',b,{'Idempotency-Key':key});const admin={'Authorization':'Bearer '+cfg.admin};const stripe=event=>{const b=JSON.stringify(event),t=Math.floor(Date.now()/1000),sig=createHmac('sha256',cfg.stripeSecret).update(t+'.'+b).digest('hex');return get('/api/webhooks/stripe',{method:'POST',headers:{'stripe-signature':`t=${t},v1=${sig}`},body:b});};const sms=(params,sign=true)=>{const s=cfg.publicUrl+'/api/webhooks/sms'+Object.keys(params).sort().map(k=>k+params[k]).join('');return get('/api/webhooks/sms',{method:'POST',headers:{'x-twilio-signature':sign?createHmac('sha1',cfg.twilioToken).update(s).digest('base64'):'bad'},body:new URLSearchParams(params)});};return {app,get,post,order,admin,stripe,sms,sessions,setSessionDetails:s=>sessions.set(s.id,{...sessions.get(s.id),...s}),setInvoiceDetails:i=>invoiceDetails=i};}
+async function setup(live=false,staff=[]){const cfg={...config({DEMO_MODE:'true',DB_PATH:':memory:',PORT:'0',TWILIO_AUTH_TOKEN:'test-twilio',TAX_BPS:'825'}),demo:!live,staff,stripeSecret:'test-stripe',publicUrl:'https://example.test'};const sessions=new Map();let serial=0;let invoiceDetails;const app=createApp(cfg,{stripeCreate:async(c,o)=>{const prior=[...sessions.values()].find(s=>s.key===o.paymentAttemptKey);if(prior)return prior;const id='cs_'+o.id+(o.paymentAttemptKey===o.id?'':'_'+(++serial));const s={id,key:o.paymentAttemptKey,url:'https://checkout.stripe.test/'+id,status:'open',payment_status:'unpaid',mode:'payment',client_reference_id:o.id,metadata:{order_id:o.id},amount_total:o.total,currency:'usd'};sessions.set(id,s);return s;},getSession:async(c,id)=>sessions.get(id),getInvoice:async()=>invoiceDetails,notify:async()=>({})});await new Promise(r=>app.server.listen(0,'127.0.0.1',r));const base=`http://127.0.0.1:${app.server.address().port}`;const get=async(path,options={})=>{const r=await fetch(base+path,options);return {status:r.status,data:r.headers.get('content-type')?.includes('json')?await r.json():await r.text()}};const post=(path,b,headers={})=>get(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(b)});const order=(b=valid,key='test-request-1')=>post('/api/checkout',b,{'Idempotency-Key':key});const admin={'Authorization':'Bearer '+cfg.admin};const stripe=event=>{const b=JSON.stringify(event),t=Math.floor(Date.now()/1000),sig=createHmac('sha256',cfg.stripeSecret).update(t+'.'+b).digest('hex');return get('/api/webhooks/stripe',{method:'POST',headers:{'stripe-signature':`t=${t},v1=${sig}`},body:b});};const sms=(params,sign=true)=>{const s=cfg.publicUrl+'/api/webhooks/sms'+Object.keys(params).sort().map(k=>k+params[k]).join('');return get('/api/webhooks/sms',{method:'POST',headers:{'x-twilio-signature':sign?createHmac('sha1',cfg.twilioToken).update(s).digest('base64'):'bad'},body:new URLSearchParams(params)});};return {app,get,post,order,admin,stripe,sms,sessions,setSessionDetails:s=>sessions.set(s.id,{...sessions.get(s.id),...s}),setInvoiceDetails:i=>invoiceDetails=i};}
 test('quote uses authoritative cents and combines duplicate items',()=>{assert.deepEqual(quote([{id:'classic',qty:1,price:1},{id:'classic',qty:1}],825),{lines:[{id:'classic',name:'Classic Boudin Balls',qty:2,price:600}],subtotal:1200,tax:99,total:1299});});
 test('quote rejects invalid SKUs, quantity and aggregate limit',()=>{for(const items of [[],[{id:'bad',qty:1}],[{id:'classic',qty:0}],[{id:'classic',qty:1.2}],[{id:'classic',qty:30},{id:'classic',qty:1}]])assert.throws(()=>quote(items));});
 test('contact email only, SMS only, both, malformed, and opt-in',()=>{assert.equal(contact({email:' A@B.COM '}).email,'a@b.com');assert.equal(contact({phone:'7135550123',smsConsent:true}).phone,'+17135550123');assert.equal(contact({email:'a@b.com',phone:'7135550123',smsConsent:true}).smsConsent,true);for(const c of [{},{phone:'7135550123'},{email:'bad'},{email:'a@b.com',phone:'bad'}])assert.throws(()=>contact(c));});
@@ -185,5 +185,53 @@ test('expired session is replaced once; refund hold survives out-of-order delive
   assert.equal((await x.post('/api/invoice',{token})).data.url,'https://invoice.stripe.com/i/test');
   assert.equal((await event('evt_old','charge.succeeded',{...charge,amount_refunded:0})).status,200);
   assert.equal((await x.get('/api/orders/'+token)).data.paymentStatus,'refund_hold');
+ }finally{await x.app.close();}
+});
+
+test('manager catalog changes apply to web and SMS, while created orders keep their snapshots',async()=>{
+ const kitchenToken='fixture-kitchen-catalog-token';
+ const x=await setup(false,[{id:'catalog-staff',role:'kitchen',tokenHash:createHash('sha256').update(kitchenToken).digest('hex')}]);
+ const path='/api/admin/catalog', id='fixturebite';
+ const change={action:'save',create:true,revision:0,id,name:'Fixture Bite',unit:'1 serving',price:725,
+  category:'Sides',description:'Synthetic item for QA.',available:true};
+ const basket={items:[{id,qty:2,price:1}]}, orderInput={...basket,contact:{email:'catalog@example.invalid'}};
+ let smsSerial=0;
+ const sms=Body=>x.sms({From:'+17135550100',MessageSid:'SM'+String(++smsSerial).padStart(32,'0'),Body});
+ try{
+  assert.equal((await x.get(path)).status,401);
+  const kitchen={Authorization:'Bearer '+kitchenToken};
+  assert.equal((await x.get(path,{headers:kitchen})).status,403);
+  assert.equal((await x.post(path,change,kitchen)).status,403);
+  assert.equal((await x.post(path,{...change,price:7.25},x.admin)).status,400);
+  const created=await x.post(path,change,x.admin);
+  assert.equal(created.status,200);
+  assert.equal(created.data.items.find(item=>item.id===id).revision,1);
+  assert.equal((await x.post(path,change,x.admin)).status,409);
+  const original=(await x.post('/api/quote',basket)).data;
+  assert.equal(original.subtotal,1450);
+  const order=await x.order({...orderInput,expectedReview:original.reviewId},'catalog-original');
+  assert.equal(order.status,200);
+  const smsDraft=await sms('ORDER 2 '+id);
+  assert.match(smsDraft.data,/\$15\.70/);
+  const code=smsDraft.data.match(/CONFIRM ([A-F0-9]+)/)[1];
+  const edits=await Promise.all([825,925].map(price=>x.post(path,{...change,price,revision:1,create:false},x.admin)));
+  assert.deepEqual(edits.map(response=>response.status).sort(),[200,409]);
+  const edited=edits.find(response=>response.status===200).data.items.find(item=>item.id===id);
+  assert.match((await sms('CONFIRM '+code)).data,/Menu or price changed/);
+  assert.ok((await sms('MENU')).data.includes(id+': Fixture Bite, 1 serving, $'+(edited.price/100).toFixed(2)));
+  assert.equal((await x.order({...orderInput,expectedReview:original.reviewId},'catalog-stale')).status,409);
+  assert.equal((await x.post(path,{action:'archive',id,revision:2},x.admin)).status,200);
+  const publicMenu=(await x.get('/api/menu')).data;
+  assert.equal(publicMenu.items.some(item=>item.id===id),false);
+  assert.equal(publicMenu.retiredItems.find(item=>item.id===id).available,false);
+  assert.equal((await x.post('/api/quote',basket)).status,409);
+  assert.doesNotMatch((await sms('MENU')).data,/fixturebite/);
+  const tracking=await x.get('/api/orders/'+order.data.token);
+  assert.deepEqual(tracking.data.lines,original.lines);
+  assert.equal((await x.post(path,{action:'restore',id,revision:3},x.admin)).status,200);
+  assert.equal((await x.post('/api/quote',basket)).data.subtotal,2*edited.price);
+  const audit=(await x.get('/api/admin/audit',{headers:x.admin})).data.records;
+  assert.deepEqual(audit.filter(r=>r.action.startsWith('catalog_')).map(r=>r.action).sort(),
+   ['catalog_add','catalog_archive','catalog_edit','catalog_restore']);
  }finally{await x.app.close();}
 });

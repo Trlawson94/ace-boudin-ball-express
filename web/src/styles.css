@@ -104,3 +104,33 @@
 @media(prefers-reduced-motion:no-preference){
  .pickup-window-card{transition:border-color 150ms ease-out,box-shadow 150ms ease-out}
 }
+
+.kitchen-header,.kitchen-section-header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.kitchen-header h1{margin:0 0 6px}
+.kitchen-header p,.kitchen-header .kitchen-row,.kitchen-section-header p{margin:0}
+.kitchen-header .secondary,.kitchen-catalog .secondary{margin-top:0}
+.kitchen-workspace{display:grid;grid-template-columns:206px minmax(0,1fr);gap:24px;align-items:start}
+.kitchen-navigation{display:grid;position:sticky;top:16px;gap:4px;padding:8px;background:#27231f;border-radius:12px}
+.kitchen-navigation button{min-height:44px;padding:9px 12px;border:0;border-radius:6px;text-align:left;background:none;color:#fff7ee;font-weight:650}
+.kitchen-navigation button:hover,.kitchen-navigation button[aria-current=page]{background:#503321}
+.kitchen-navigation button[aria-current=page]{box-shadow:inset 3px 0 #ff924a}
+.kitchen-content{min-width:0}
+.kitchen-dashboard .kitchen-filters,.kitchen-dashboard .kitchen-settings,.kitchen-dashboard .kitchen-food-form{max-width:none}
+.kitchen-dashboard textarea,.kitchen-food-form select{display:block;width:100%;min-height:46px;padding:10px;border:1px solid #b8aa96;border-radius:8px;background:#fff;color:var(--ink);font:inherit}
+.kitchen-food-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px}
+.kitchen-feedback{padding:10px 12px;border:1px solid #a6c4a4;border-radius:8px;color:#234a26;background:#edf6eb}
+.kitchen-catalog{padding:6px 18px}
+.kitchen-catalog ul{margin:0;padding:0;list-style:none}
+.kitchen-catalog li{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;align-items:center;gap:12px;padding:14px 0;overflow-wrap:anywhere}
+.kitchen-catalog li+li{border-top:1px solid var(--line)}
+.kitchen-catalog .kitchen-tag{width:max-content}
+.kitchen-catalog-actions{display:flex;gap:6px;flex-wrap:wrap}
+.kitchen-catalog-actions button{padding:8px 11px}
+@media(max-width:760px){
+ .kitchen-workspace{grid-template-columns:minmax(0,1fr);gap:16px}
+ .kitchen-navigation{position:static;grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}
+}
+@media(max-width:480px){
+ .kitchen-food-fields,.kitchen-catalog li{grid-template-columns:minmax(0,1fr)}
+ .kitchen-catalog-price{display:flex;align-items:center;gap:10px}
+}

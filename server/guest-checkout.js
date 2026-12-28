@@ -21,7 +21,7 @@ export function reviewId(q){
 }
 export function reviewQuote(items,taxBps,catalog=menu){
  const basket=basketIdentity(items);assertAvailable(basket,catalog);
- const q=quote(basket,taxBps);return {...q,reviewId:reviewId(q)};
+ const q=quote(basket,taxBps,catalog);return {...q,reviewId:reviewId(q)};
 }
 export function assertReview(expected,q){
  if(expected!==undefined&&expected!==reviewId(q))fail('Order total or menu changed. Review your bag before paying.',409);

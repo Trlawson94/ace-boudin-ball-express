@@ -32,7 +32,7 @@ export function staffActor(cfg,authorization){
  if(cfg.admin&&equal(token,cfg.admin))return {id:cfg.demo?'demo-admin':'shared-admin',role:'manager'};
  fail('Unauthorized',401);
 }
-function manager(actor){if(actor.role!=='manager')fail('Manager permission required',403);}
+export function manager(actor){if(actor.role!=='manager')fail('Manager permission required',403);}
 export function settings(db,defaults){
  const row=db.prepare('SELECT payload FROM kitchen_settings WHERE id=?').get('default');
  return row?JSON.parse(row.payload):{address:defaults?.address||'',hours:defaults?.hours||'',instructions:defaults?.instructions||'',acceptingOrders:defaults?.acceptingOrders!==false,disabledItems:[]};
@@ -43,11 +43,7 @@ export function pickupSettings(db,cfg,defaults){
  const s=settings(db,defaults);
  return {address:s.address,hours:s.hours,instructions:s.instructions,acceptingOrders:s.acceptingOrders&&(cfg.demo||(cfg.pickupEnabled??defaults?.acceptingOrders??false)&&Boolean(s.address&&s.hours))};
 }
-export function kitchenCatalog(db,defaults){
- const disabled=new Set(settings(db,defaults).disabledItems);
- return menu.map(item=>disabled.has(item.id)?{...item,available:false}:item);
-}
-function audit(db,actor,action,orderId,before,after){
+export function audit(db,actor,action,orderId,before,after){
  db.prepare('INSERT INTO kitchen_audit(id,actor_id,action,order_id,before_value,after_value,created) VALUES(?,?,?,?,?,?,?)').run(randomUUID(),actor.id,action,orderId,JSON.stringify(before),JSON.stringify(after),now());
 }
 export function saveSettings(db,actor,input,defaults){
