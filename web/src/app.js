@@ -125,7 +125,7 @@ class App extends React.Component{
   window.removeEventListener('focus',this.refreshVisiblePicker);
   document.removeEventListener('visibilitychange',this.refreshVisiblePicker);
  }
- async load(){try{const m=await api('/api/menu');this.setState({menu:m.items,tax:m.taxBps,demo:m.demo,pickup:m.pickup||null,loading:false,menuError:''});}catch(e){this.setState({menuError:e.message,loading:false});}}
+ async load(){try{const m=await api('/api/menu');this.setState({menu:[...m.items,...(m.retiredItems||[])],tax:m.taxBps,demo:m.demo,pickup:m.pickup||null,loading:false,menuError:''});}catch(e){this.setState({menuError:e.message,loading:false});}}
  async refresh(silent=false){try{const order=await api('/api/orders/'+encodeURIComponent(this.state.token));this.setState({order,error:''});}catch(e){if(!silent)this.setState({error:e.message});}}
  change(id,delta){if(this.attempt||this.state.busy)return;this.setState(s=>{const cart={...s.cart};const n=Math.min(30,Math.max(0,(Number(cart[id])||0)+delta));if(n)cart[id]=n;else delete cart[id];saveCart(cart);return {cart,error:'',review:null};});}
  setQuantity(id,qty){if(this.attempt||this.state.busy||!Number.isInteger(qty)||qty<0||qty>30)return;this.setState(s=>{const cart={...s.cart};if(qty)cart[id]=qty;else delete cart[id];saveCart(cart);return {cart,error:'',review:null};});}
@@ -285,7 +285,7 @@ class App extends React.Component{
 
  storefront(){
   const s=this.state;
-  const products=s.filter==='Sample items'?s.menu.filter(x=>!DESIGN_CATEGORIES.includes(x.category)):s.menu.filter(x=>x.category===s.filter);
+  const products=s.menu.filter(x=>!x.archived&&(s.filter==='Sample items'?!DESIGN_CATEGORIES.includes(x.category):x.category===s.filter));
   const previews=products.length?[]:(DESIGN_PREVIEW[s.filter]||[]);
   const detail=previews.find(x=>x.name===s.preview);
   const count=this.items().reduce((n,x)=>n+x.qty,0);

@@ -355,7 +355,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 page.get_by_label('Latitude',exact=True).fill('0')
                 page.get_by_label('Longitude',exact=True).fill('-95')
                 page.get_by_role('button',name='Save settings').click()
-                expect(page.get_by_role('status').filter(has_text='Fixture pickup entrance')).to_be_visible()
+                expect(page.get_by_role('status').filter(has_text='Operating settings saved.')).to_be_visible()
                 page.goto(url+'/')
                 page.get_by_role('button',name='Location',exact=True).click()
                 expect(page.get_by_role('heading',name='Location')).to_be_focused()
