@@ -1,3 +1,4 @@
+import {catalogBodyLimit,readProductImage} from './product-image.js';
 import {menu} from './menu.js';
 import {kitchenCatalog,managerCatalog,saveCatalog} from './catalog.js';
 import http from 'node:http';
@@ -6,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openConfiguredDb,tx} from './db.js';
-import {staffCredentials,staffActor,settings,pickupSettings,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime,operatingPickupWindows,updatePickupWindows} from './kitchen.js';
+import {staffCredentials,staffActor,settings,pickupSettings,manager,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime,operatingPickupWindows,updatePickupWindows} from './kitchen.js';
 import {getPickupTime,pickupTimeView,pickupWindows,pickupWindowView,requestedPickupWindow} from './pickup-time.js';
 import {databaseSettings} from './database-config.js';
 import {createSmsHandler} from './sms.js';
@@ -19,8 +20,8 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'../web');
 const now=()=>new Date().toISOString();
 export function config(env=process.env){const demo=env.DEMO_MODE!=='false';const port=Number(env.PORT||3000);const cfg={demo,port,publicUrl:(env.PUBLIC_URL||`http://localhost:${port}`).replace(/\/$/,''),dbPath:env.DB_PATH||'data/orders.sqlite',database:databaseSettings(env,demo),taxBps:Number(env.TAX_BPS||0),staff:staffCredentials(env.STAFF_CREDENTIALS),pickupEnabled:demo||env.PICKUP_ORDERS_ENABLED==='true',pickup:{address:(env.PICKUP_ADDRESS||'').trim(),hours:(env.PICKUP_HOURS||'').trim(),instructions:(env.PICKUP_INSTRUCTIONS||'').trim(),acceptingOrders:demo||(env.PICKUP_ORDERS_ENABLED==='true'&&Boolean(env.PICKUP_ADDRESS?.trim())&&Boolean(env.PICKUP_HOURS?.trim()))},admin:env.ADMIN_TOKEN||(demo?'local-demo-admin':''),stripeKey:env.STRIPE_SECRET_KEY,stripeSecret:env.STRIPE_WEBHOOK_SECRET,twilioSid:env.TWILIO_ACCOUNT_SID,twilioToken:env.TWILIO_AUTH_TOKEN,twilioFrom:env.TWILIO_FROM,emailKey:env.SENDGRID_API_KEY,emailFrom:env.EMAIL_FROM,emailWebhookKey:env.SENDGRID_EVENT_WEBHOOK_PUBLIC_KEY};if(!Number.isInteger(cfg.taxBps)||cfg.taxBps<0||cfg.taxBps>10000)throw Error('Invalid TAX_BPS');if(!demo&&(env.CATALOG_APPROVED!=='true'||!cfg.stripeKey||!cfg.stripeSecret||!cfg.twilioSid||!cfg.twilioToken||!cfg.twilioFrom||!cfg.emailKey||!cfg.emailFrom||cfg.admin.length<32||!cfg.publicUrl.startsWith('https://')||env.TAX_BPS===undefined))throw Error('Live mode requires CATALOG_APPROVED=true, all provider credentials, HTTPS PUBLIC_URL, explicit TAX_BPS and a 32+ character ADMIN_TOKEN');return cfg;}
 function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
-async function raw(req){let n=0;const buf=[];for await(const b of req){n+=b.length;if(n>65536)fail('Request too large',413);buf.push(b);}return Buffer.concat(buf);}
-async function body(req){if(!String(req.headers['content-type']).startsWith('application/json'))fail('JSON required',415);try{const b=JSON.parse(await raw(req));if(!b||typeof b!=='object'||Array.isArray(b))fail('JSON object required');return b;}catch(e){if(e instanceof Problem)throw e;fail('Invalid JSON');}}
+async function raw(req,limit=65536){let n=0;const buf=[];for await(const b of req){n+=b.length;if(n>limit)fail('Request too large',413);buf.push(b);}return Buffer.concat(buf);}
+async function body(req,limit){if(!String(req.headers['content-type']).startsWith('application/json'))fail('JSON required',415);try{const b=JSON.parse(await raw(req,limit));if(!b||typeof b!=='object'||Array.isArray(b))fail('JSON object required');return b;}catch(e){if(e instanceof Problem)throw e;fail('Invalid JSON');}}
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
 export function createApp(cfg,overrides={}){
  const db=openConfiguredDb(cfg);const defaults=cfg.pickup;cfg={...cfg};Object.defineProperty(cfg,'pickup',{get:()=>pickupSettings(db,cfg,defaults)});const catalog=()=>kitchenCatalog(db,defaults);const stripeCreate=overrides.stripeCreate||stripeCheckout;const getSession=overrides.getSession||stripeGet;const notify=overrides.notify||sendNotification;const getInvoice=overrides.getInvoice||stripeInvoice;
@@ -176,10 +177,19 @@ export function createApp(cfg,overrides={}){
    if(m==='GET'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:operatingPickupWindows(db,actor),acceptingOrders:cfg.pickup.acceptingOrders!==false});
    if(m==='POST'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:updatePickupWindows(db,actor,await body(req)),acceptingOrders:cfg.pickup.acceptingOrders!==false});
    if(m==='GET'&&p==='/api/admin/catalog')return json(res,200,managerCatalog(db,actor,defaults));
-   if(m==='POST'&&p==='/api/admin/catalog')return json(res,200,saveCatalog(db,actor,defaults,await body(req)));
+   if(m==='POST'&&p==='/api/admin/catalog'){
+    manager(actor);
+    return json(res,200,saveCatalog(db,actor,defaults,await body(req,catalogBodyLimit)));
+   }
    if(m==='GET'&&p==='/api/admin/settings')return json(res,200,{settings:settings(db,defaults),pickup:cfg.pickup,catalog:catalog().filter(item=>menu.some(seed=>seed.id===item.id)),actor});
    if(m==='POST'&&p==='/api/admin/settings'){const s=saveSettings(db,actor,await body(req),defaults);return json(res,200,{settings:s,pickup:cfg.pickup,catalog:catalog().filter(item=>menu.some(seed=>seed.id===item.id)),actor});}
    if(m==='GET'&&p==='/api/admin/audit')return json(res,200,{records:auditHistory(db,actor,u.searchParams.get('orderId'))});
+  }
+  if(m==='GET'&&p.startsWith('/product-images/')){
+   const image=readProductImage(db,p);
+   if(!image)fail('Not found',404);
+   res.writeHead(200,{'Content-Type':'image/jpeg','Content-Length':image.length,'Cache-Control':'public, max-age=300'});
+   return res.end(image);
   }
   if(m==='GET'&&!p.startsWith('/api/')){const file=p==='/'||p==='/admin'?'index.html':p.slice(1);const path=resolve(root,file);if(!path.startsWith(root+'/')||!mime[extname(path)])fail('Not found',404);let content;try{content=await readFile(path);}catch{fail('Not found',404);}res.writeHead(200,{'Content-Type':mime[extname(path)],'Cache-Control':'no-cache'});return res.end(content);}
   fail('Not found',404);

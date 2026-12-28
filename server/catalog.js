@@ -1,6 +1,7 @@
 import {menu} from './menu.js';
 import {fail} from './domain.js';
 import {tx} from './db.js';
+import {updateProductImage} from './product-image.js';
 import {audit,manager,settings} from './kitchen.js';
 
 const categories=['Signature Balls','By The BALL','Combos & Platters','Wings','Sides','Pasta','Drinks','Sauces'];
@@ -64,7 +65,12 @@ export function saveCatalog(db,actor,defaults,input){
    item={...before,archived};
   }
   item.revision=revision+1;
-  const payload=JSON.stringify(item),updated=new Date().toISOString();
+  const updated=new Date().toISOString();
+  if(action==='save'&&input.image!==undefined){
+   item.imageUrl=updateProductImage(db,id,input.image,updated);
+   if(!item.imageUrl)delete item.imageUrl;
+  }
+  const payload=JSON.stringify(item);
   const write=row?
    db.prepare('UPDATE kitchen_settings SET payload=?,updated=? WHERE id=? AND payload=?').run(payload,updated,key,row.payload):
    db.prepare('INSERT INTO kitchen_settings(id,payload,updated) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING').run(key,payload,updated);

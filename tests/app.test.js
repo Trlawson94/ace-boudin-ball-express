@@ -203,6 +203,10 @@ test('manager catalog changes apply to web and SMS, while created orders keep th
   assert.equal((await x.get(path,{headers:kitchen})).status,403);
   assert.equal((await x.post(path,change,kitchen)).status,403);
   assert.equal((await x.post(path,{...change,price:7.25},x.admin)).status,400);
+  const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>').toString('base64');
+  assert.equal((await x.post(path,{...change,image:svg},kitchen)).status,403);
+  assert.equal((await x.post(path,{...change,image:svg},x.admin)).status,400);
+  assert.equal((await x.post(path,{...change,image:'A'.repeat(610000)},x.admin)).status,413);
   const created=await x.post(path,change,x.admin);
   assert.equal(created.status,200);
   assert.equal(created.data.items.find(item=>item.id===id).revision,1);
