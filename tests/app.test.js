@@ -42,6 +42,39 @@ test('staff assign and reschedule pickup for paid orders, with private tracking 
   assert.equal((await x.post('/api/admin/pickup-time',{...second,expectedRevision:2},x.admin)).status,409);
  }finally{await x.app.close();}
 });
+test('a published Houston pickup window is requested at checkout and the kitchen sets the current time',async()=>{
+ const x=await setup();
+ try{
+  const publish={action:'publish',start:'2099-06-02T11:00',end:'2099-06-02T11:30'};
+  assert.equal((await x.post('/api/admin/pickup-windows',publish)).status,401);
+  const {data:{windows:[window]}}=await x.post('/api/admin/pickup-windows',publish,x.admin);
+  assert.equal(window.startsAt,'2099-06-02T16:00:00.000Z');
+  assert.deepEqual((await x.get('/api/pickup-windows')).data.windows,[window]);
+  const settings={address:'',hours:'',instructions:'',disabledItems:[]};
+  await x.post('/api/admin/settings',{...settings,acceptingOrders:false},x.admin);
+  assert.deepEqual((await x.get('/api/pickup-windows')).data,{acceptingOrders:false,windows:[]});
+  assert.deepEqual((await x.get('/api/admin/pickup-windows',{headers:x.admin})).data,{acceptingOrders:false,windows:[window]});
+  await x.post('/api/admin/settings',{...settings,acceptingOrders:true},x.admin);
+  const submitted={...valid,pickupWindowId:window.id};
+  const {data:{order,token}}=await x.order(submitted,'fixture-pickup-window');
+  assert.equal(order.requestedPickup.id,window.id);
+  assert.equal(order.pickupTime,null);
+  assert.equal((await x.order(valid,'fixture-pickup-window')).status,409);
+  await x.post('/api/admin/pickup-windows',{action:'withdraw',id:window.id},x.admin);
+  assert.deepEqual((await x.get('/api/pickup-windows')).data.windows,[]);
+  assert.equal((await x.order(submitted,'fixture-pickup-window')).data.token,token);
+  assert.equal((await x.order(submitted,'fixture-withdrawn-window')).status,409);
+  assert.equal(x.app.db.prepare('SELECT count(*) n FROM orders').get().n,1);
+  await x.post('/api/demo/pay',{token});
+  const adjusted=await x.post('/api/admin/pickup-time',{id:order.id,expectedRevision:0,pickupTime:'2099-06-02T11:45'},x.admin);
+  assert.equal(adjusted.status,200);
+  const tracked=(await x.get('/api/orders/'+token)).data;
+  assert.equal(tracked.requestedPickup.id,window.id);
+  assert.equal(tracked.pickupTime.localTime,'2099-06-02T11:45');
+  await x.app.drain();
+  assert.match(x.app.db.prepare("SELECT message FROM outbox WHERE order_id=? AND kind='pickup_time:1'").get(order.id).message,/11:45 AM CDT/);
+ }finally{await x.app.close();}
+});
 test('live Stripe webhook validates amount/session/currency and replay; demo route disabled',async()=>{const x=await setup(true);try{const a=await x.order(),id=a.data.order.id;assert.equal(a.status,200);assert.equal((await x.post('/api/demo/pay',{token:a.data.token})).status,404);assert.equal((await x.get('/api/webhooks/stripe',{method:'POST',body:'{}'})).status,400);const data={object:{id:'cs_'+id,metadata:{order_id:id},client_reference_id:id,mode:'payment',payment_intent:'pi_test',payment_status:'paid',amount_total:1,currency:'usd',invoice:'in_test'}};assert.equal((await x.stripe({id:'evt_bad',type:'checkout.session.completed',data})).status,409);data.object.amount_total=1299;data.object.id='wrong';assert.equal((await x.stripe({id:'evt_wrong',type:'checkout.session.completed',data})).status,409);data.object.id='cs_'+id;data.object.payment_status='unpaid';assert.equal((await x.stripe({id:'evt_unpaid',type:'checkout.session.completed',data})).status,200);assert.equal((await x.get('/api/orders/'+a.data.token)).data.status,'awaiting_payment');data.object.payment_status='paid';const e={id:'evt_ok',type:'checkout.session.completed',data};assert.equal((await x.stripe(e)).status,200);assert.equal((await x.stripe(e)).status,200);const r=await x.get('/api/orders/'+a.data.token);assert.equal(r.data.status,'paid');assert.equal(r.data.invoice,'in_test');assert.equal(x.app.db.prepare('SELECT COUNT(*) n FROM outbox').get().n,2);}finally{await x.app.close();}});
 test('SMS confirmation shares guest review, PAY-03 attempts, invoice and refund hold',async()=>{const x=await setup(true);try{
  let n=0;const From='+17135550123';const send=(Body,extra={})=>x.sms({From,MessageSid:'SM'+String(++n).padStart(32,'0'),Body,...extra});

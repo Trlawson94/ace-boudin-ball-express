@@ -25,8 +25,22 @@ function DesignProduct({product,selected,onSelect}){
 
 class App extends React.Component{
  constructor(p){super(p);this.state={menu:[],tax:0,demo:true,loading:true,cart:readCart(),filter:'Signature Balls',selected:null,selectionQty:1,selectionMode:'add',showBasket:location.hash==='#basket',cartNotice:'',step:'menu',email:'',phone:'',consent:false,error:'',busy:false,order:null,token:new URLSearchParams(location.search).get('order'),demoPay:new URLSearchParams(location.search).get('demoPay')==='1',adminToken:'',adminOrders:null,notifications:[]};this.attempt=location.pathname!='/admin'&&!this.state.token?readAttempt():null;this.state.review=this.attempt?.review||null;this.state.pickup=null;if(this.attempt){this.state.step='checkout';this.state.cart=Object.fromEntries(this.attempt.review.lines.map(x=>[x.id,x.qty]));this.state.error='An earlier checkout may have been submitted. Re-enter the same contact details to retry safely.';}this.submitting=false;}
- componentDidMount(){this.load();if(this.state.token)this.refresh();this.timer=setInterval(()=>{if(this.state.token&&this.state.order&&!this.state.busy)this.refresh(true)},12000);}
- componentWillUnmount(){clearInterval(this.timer);}
+ componentDidMount(){
+  this.load();
+  if(this.state.token)this.refresh();
+  this.refreshVisiblePicker=()=>{if(!document.hidden&&this.state.step==='pickup-window')this.refreshPickupWindows();};
+  window.addEventListener('focus',this.refreshVisiblePicker);
+  document.addEventListener('visibilitychange',this.refreshVisiblePicker);
+  this.timer=setInterval(()=>{
+   if(this.state.token&&this.state.order&&!this.state.busy)this.refresh(true);
+   this.refreshVisiblePicker();
+  },12000);
+ }
+ componentWillUnmount(){
+  clearInterval(this.timer);
+  window.removeEventListener('focus',this.refreshVisiblePicker);
+  document.removeEventListener('visibilitychange',this.refreshVisiblePicker);
+ }
  async load(){try{const m=await api('/api/menu');this.setState({menu:m.items,tax:m.taxBps,demo:m.demo,pickup:m.pickup||null,loading:false});}catch(e){this.setState({error:e.message,loading:false});}}
  async refresh(silent=false){try{const order=await api('/api/orders/'+encodeURIComponent(this.state.token));this.setState({order,error:''});}catch(e){if(!silent)this.setState({error:e.message});}}
  change(id,delta){if(this.attempt||this.state.busy)return;this.setState(s=>{const cart={...s.cart};const n=Math.min(30,Math.max(0,(Number(cart[id])||0)+delta));if(n)cart[id]=n;else delete cart[id];saveCart(cart);return {cart,error:'',review:null};});}
@@ -47,10 +61,17 @@ class App extends React.Component{
  clearAttempt(){this.attempt=null;saveAttempt(null);}
  abandonAttempt(){if(this.state.busy||!this.attempt)return;if(!window.confirm('An earlier order may already exist. Starting over could create a duplicate. Only continue if you intend to start a new order.'))return;this.clearAttempt();this.setState({review:null,error:'',step:'menu',showBasket:true},()=>this.focusSection('basket-heading'));}
  async submit(e){e.preventDefault();if(this.submitting||this.state.busy)return;const s=this.state,email=s.email.trim().toLowerCase(),phone=s.phone.trim(),normalized=phone.replace(/[\s().-]/g,'');if(!email&&!phone)return this.setState({error:'Enter your email address or mobile number.'});if(email&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||email.length>254))return this.setState({error:'Enter a valid email address.'});if(phone&&!/^(?:\d{10}|1\d{10}|\+[1-9]\d{7,14})$/.test(normalized))return this.setState({error:'Enter a valid phone number.'});if(phone&&!s.consent)return this.setState({error:'Agree to receive order texts or remove your mobile number.'});if(!s.review||!s.review.lines.length)return this.goReview();
-  this.submitting=true;const attempt=this.attempt||{key:requestKey(),review:s.review};this.attempt=attempt;saveAttempt(attempt);this.setState({busy:true,error:''});
-  try{const r=await api('/api/checkout',{method:'POST',headers:{'Idempotency-Key':attempt.key},body:JSON.stringify({items:attempt.review.lines.map(({id,qty})=>({id,qty})),expectedReview:attempt.review.reviewId,contact:{email,phone,smsConsent:s.consent}})});
+  this.submitting=true;const attempt=this.attempt||{key:requestKey(),review:s.review,pickupWindow:s.pickupWindow};this.attempt=attempt;saveAttempt(attempt);this.setState({busy:true,error:''});
+  try{const r=await api('/api/checkout',{method:'POST',headers:{'Idempotency-Key':attempt.key},body:JSON.stringify({items:attempt.review.lines.map(({id,qty})=>({id,qty})),expectedReview:attempt.review.reviewId,pickupWindowId:attempt.pickupWindow?.id,contact:{email,phone,smsConsent:s.consent}})});
    const tracking='/?order='+encodeURIComponent(r.token);history.replaceState(null,'',tracking);this.clearAttempt();clearCart();this.setState({token:r.token,order:r.order,cart:{},busy:false,review:null});location.assign(r.url);
-  }catch(e){if(e.status===409&&e.message==='Order total or menu changed. Review your bag before paying.'){this.clearAttempt();this.setState({busy:false,review:null,step:'review',error:e.message});}else this.setState({busy:false,error:e.message+' Retry with the same contact details to avoid a duplicate order.'});}
+  }catch(e){
+   if(e.status===409&&e.message==='This pickup window is no longer available. Choose another window.'){
+    this.clearAttempt();
+    this.setState({busy:false,pickupWindow:null},()=>this.choosePickup(e.message));
+   }else if(e.status===409&&e.message==='Order total or menu changed. Review your bag before paying.'){
+    this.clearAttempt();this.setState({busy:false,review:null,step:'review',error:e.message});
+   }else this.setState({busy:false,error:e.message+' Retry with the same contact details to avoid a duplicate order.'});
+  }
   finally{this.submitting=false;}
  }
  async pay(){this.setState({busy:true,error:''});try{const s=this.state;if(s.demo&&s.demoPay){const order=await api('/api/demo/pay',{method:'POST',body:JSON.stringify({token:s.token})});history.replaceState(null,'','/?order='+encodeURIComponent(s.token));this.setState({order,demoPay:false,busy:false});}else{const r=await api('/api/resume',{method:'POST',body:JSON.stringify({token:s.token})});location.assign(r.url);}}catch(e){this.setState({busy:false,error:e.message});}}
@@ -61,20 +82,79 @@ class App extends React.Component{
  openBasket(){this.goMenu(true);}
  async goReview(){if(this.state.busy)return;if(this.attempt){this.setState({step:'review',review:this.attempt.review,error:''},()=>this.focusSection('review-heading'));return;}const items=this.items().map(({id,qty})=>({id,qty}));if(!items.length)return;this.setState({step:'review',review:null,busy:true,error:''},()=>this.focusSection('review-heading'));try{const review=await api('/api/quote',{method:'POST',body:JSON.stringify({items})});this.setState({review,busy:false});}catch(e){this.setState({busy:false,error:e.message});}}
  goCheckout(){if(!this.state.review||this.state.busy)return;this.setState({step:'checkout',error:''},()=>this.focusSection('checkout-heading'));}
+ choosePickup(message=''){
+  if(!this.state.review||this.state.busy)return;
+  if(this.attempt)return this.goCheckout();
+  this.setState({step:'pickup-window',busy:true,error:message,pickupWindows:null,pickupWindowError:''},()=>{
+   this.focusSection('pickup-window-heading');
+   this.refreshPickupWindows();
+  });
+ }
+ async refreshPickupWindows(){
+  if(this.pickupWindowRequest)return;
+  this.pickupWindowRequest=true;
+  this.setState({refreshingPickupWindows:true,pickupWindowError:''});
+  try{
+   const {windows,acceptingOrders}=await api('/api/pickup-windows');
+   this.setState(s=>{
+    if(s.step!=='pickup-window')return null;
+    const pickupWindow=windows.find(w=>w.id===s.pickupWindow?.id)||null;
+    const day=windows.some(w=>w.day===s.pickupDay)?s.pickupDay:windows[0]?.day;
+    return {pickupWindows:windows,pickupWindow,pickupDay:day,pickupIntakeOpen:acceptingOrders!==false,busy:false,
+     ...(s.pickupWindow&&!pickupWindow&&acceptingOrders!==false&&{error:'The selected window is no longer available. Choose another window.'})};
+   });
+  }catch(e){
+   if(this.state.step==='pickup-window')this.setState({busy:false,pickupWindowError:e.message});
+  }finally{
+   this.pickupWindowRequest=false;
+   this.setState({refreshingPickupWindows:false});
+  }
+ }
+ pickupWindowScreen(){
+  const s=this.state,windows=s.pickupWindows;
+  const days=new Map(windows?.map(window=>[window.day,window.dateLabel]));
+  const shown=windows?.filter(window=>window.day===s.pickupDay)||[];
+  return h('main',{className:'figma-menu pickup-window-screen'},
+   h('div',{className:'figma-shell'},
+    h('header',null,h('p',{className:'figma-brand'},'ACE BOUDIN BALL EXPRESS'),
+     h('h1',{id:'pickup-window-heading',tabIndex:-1},h('strong',null,'When'),' do you want to eat?'),
+     h('p',null,'Request a pickup window in Houston time. The kitchen will confirm or update it after payment.')),
+    this.error(),
+    s.busy?h('p',{role:'status'},'Loading pickup windows…'):null,
+    s.pickupWindowError?h('p',{className:'error',role:'alert'},s.pickupWindowError):null,
+    windows?.length?h('section',null,
+     h('label',{className:'pickup-day'},'Pickup date',h('select',{value:s.pickupDay,onChange:e=>this.setState({pickupDay:e.target.value,pickupWindow:null,error:''})},
+      [...days].map(([day,label])=>h('option',{key:day,value:day},label)))),
+     h('fieldset',{className:'pickup-window-rail',key:s.pickupDay,'aria-label':'Pickup windows'},
+      shown.map(window=>h('label',{className:'pickup-window-choice',key:window.id},
+       h('input',{type:'radio',name:'requestedPickup',checked:s.pickupWindow?.id===window.id,onChange:()=>this.setState({pickupWindow:window,error:''})}),
+       h('span',{className:'pickup-window-card'},
+        h('time',{dateTime:window.startsAt},window.startLabel),
+        h('time',{dateTime:window.endsAt},window.endLabel)))))):
+     windows?h('p',{role:'status'},s.pickupIntakeOpen===false?'Pickup ordering is currently paused.':
+      'There are no published pickup windows. The kitchen will assign your time.'):null,
+    !s.busy?button('Refresh pickup windows',()=>this.refreshPickupWindows(),{className:'pickup-window-refresh',disabled:s.refreshingPickupWindows}):null,
+    h('div',{className:'figma-actions pickup-window-actions'},
+     button('Back to review',()=>this.goReview(),{className:'back',disabled:s.busy}),
+     button('Next ›',()=>this.goCheckout(),{className:'figma-next',disabled:s.busy||!windows||s.pickupIntakeOpen===false||Boolean(windows.length&&!s.pickupWindow)}))));
+ }
  pickupInfo(){
   const {token,order,pickup}=this.state,p=token&&order?.pickup?order.pickup:pickup;
   const time=order?.pickupTime;
+  const requested=order?order.requestedPickup:this.attempt?.pickupWindow||this.state.pickupWindow;
   return h('div',null,h('p',null,'Pickup only.'),p?.address?h('p',null,p.address):null,p?.hours?h('p',{className:'muted'},p.hours):null,p?.instructions?h('p',{className:'muted'},p.instructions):null,
    !p?.address||!p?.hours?h('p',{className:'muted'},'Pickup details have not been configured.'):null,
    time?h('p',null,h('strong',null,'Pickup time '),h('time',{dateTime:time.startsAt},time.label)):
-    h('p',{className:'muted'},'The kitchen will send your pickup time after payment.'),
+    requested?h('p',null,h('strong',null,'Requested pickup window '),requested.label):
+     h('p',{className:'muted'},'The kitchen will send your pickup time after payment.'),
+   !token&&this.state.step==='checkout'&&!this.attempt?button(requested?'Change pickup window':'Choose pickup window',()=>this.choosePickup(),{className:'secondary'}):null,
    !token&&p&&!p.acceptingOrders?h('p',{role:'status'},'New pickup orders are currently unavailable.'):null);
  }
  reviewedItems(){return this.state.review?.lines||[];}
  review(){return h('main',{className:'wrap checkout review'},button('← Back to cart',()=>this.openBasket(),{className:'back'}),h('div',{className:'eyebrow'},'STEP 2 / 3'),h('h1',{id:'review-heading',tabIndex:-1},'Review your order'),
   h('div',{className:'checkout-grid'},
    h('section',{className:'panel'},h('h2',null,'Your items'),this.reviewedItems().map(x=>h('div',{className:'summary-row',key:x.id},h('div',null,h('strong',null,x.name),h('small',null,x.qty+' × '+money(x.price))),h('strong',null,money(x.qty*x.price)))),button('Edit cart',()=>this.openBasket(),{className:'secondary full'}),h('h2',{className:'pickup-heading'},'Pickup'),this.pickupInfo()),
-   h('aside',{className:'panel'},h('h2',null,'Order summary'),this.error(),this.state.review?this.summary():h('p',{role:'status'},this.state.busy?'Getting current prices…':'Review unavailable.'),!this.state.review&&!this.state.busy?button('Refresh order review',()=>this.goReview(),{className:'secondary full'}):null,button('Continue to checkout',()=>this.goCheckout(),{className:'primary full',disabled:this.state.busy||!this.state.review||(!this.attempt&&this.state.pickup?.acceptingOrders===false)}),h('p',{className:'muted tiny'},'No account required. Prices and tax are calculated by the server.'))
+   h('aside',{className:'panel'},h('h2',null,'Order summary'),this.error(),this.state.review?this.summary():h('p',{role:'status'},this.state.busy?'Getting current prices…':'Review unavailable.'),!this.state.review&&!this.state.busy?button('Refresh order review',()=>this.goReview(),{className:'secondary full'}):null,button('Continue to checkout',()=>this.choosePickup(),{className:'primary full',disabled:this.state.busy||!this.state.review||(!this.attempt&&this.state.pickup?.acceptingOrders===false)}),h('p',{className:'muted tiny'},'No account required. Prices and tax are calculated by the server.'))
   ));}
  header(){const n=this.items().reduce((a,x)=>a+x.qty,0);return h('header',{className:'site-header'},h('div',{className:'nav-wrap'},h('a',{className:'brand',href:'/'},h('span',{className:'brand-mark'},'A'),h('span',null,'ACE',h('small',null,'BOUDIN BALL EXPRESS'))),h('nav',{'aria-label':'Main navigation'},h('a',{href:'/#menu',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.goMenu();}}},'Menu'),h('a',{className:'cart-link',href:'/#basket',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.openBasket();}}},'Your bag ',h('span',null,n)))));}
  error(){return this.state.error?h('div',{className:'error',role:'alert'},this.state.error):null;}
@@ -109,6 +189,12 @@ class App extends React.Component{
  async invoice(){this.setState({busy:true,error:''});try{const r=await api('/api/invoice',{method:'POST',body:JSON.stringify({token:this.state.token})});location.assign(r.url);}catch(e){this.setState({busy:false,error:e.message});}}
  tracking(){const s=this.state,o=s.order;return h('main',{className:'wrap tracking'},h('div',{className:'eyebrow'},'ORDER STATUS'),h('h1',null,o?(o.paymentStatus==='refund_hold'?'Payment on hold':o.paymentStatus==='unverified'?'Payment verification required':labels[o.status]||o.status):'Your order'),this.error(),!o?h('p',null,s.error?'Check your order link.':'Loading your order…'):h('div',{className:'panel'},h('p',{className:'muted'},'Order #'+o.id.slice(0,8).toUpperCase()),h('div',{className:'progress'},stages.map((k,i)=>h('div',{key:k,className:i<=stages.indexOf(o.status)?'done':''},h('span',null,i+1),h('small',null,labels[k])))),o.lines.map(x=>h('div',{className:'summary-row',key:x.id},h('span',null,x.qty+' × '+x.name),h('strong',null,money(x.qty*x.price)))),h('div',{className:'summary-row'},h('span',null,'Tax'),h('strong',null,money(o.tax))),h('div',{className:'summary-row grand'},h('span',null,'Total'),h('strong',null,money(o.total))),o.invoice?h('p',{className:'tiny muted'},'Invoice reference: '+o.invoice):null,o.invoice&&!s.demo?button('View Stripe invoice',()=>this.invoice(),{className:'secondary full',disabled:s.busy}):null,o.paymentStatus==='refund_hold'?h('p',{role:'status'},'A refund has been recorded. Contact the kitchen for order assistance.'):o.paymentStatus==='unverified'?h('p',{role:'status'},'Payment requires verification. Contact the kitchen.'):o.paymentStatus==='confirming'?h('p',{role:'status'},'Waiting for payment confirmation. Refresh status shortly.'):o.paymentStatus==='expired'?h('p',{role:'status'},'Payment session expired. Continue to open a new session.'):o.paymentStatus==='failed'?h('p',{role:'status'},'Payment failed. Continue to retry if the session is available.'):null,this.pickupInfo(),o.status==='awaiting_payment'&&!['refund_hold','confirming'].includes(o.paymentStatus)?h('div',null,h('p',null,s.demo&&s.demoPay?'Demo only: no card or money will be charged.':'Payment has not been confirmed. Continue to payment when ready.'),button(s.demo&&s.demoPay?'Simulate successful payment':'Continue to payment',()=>this.pay(),{className:'primary full',disabled:s.busy})):h('p',null,'We’ll send updates to the contact method you provided. Keep this private order link.'),button('Refresh status',()=>this.refresh(),{className:'secondary full',disabled:s.busy})),h('a',{href:'/',className:'back'},'← Back to menu'));}
  admin(){return h(window.KitchenDashboard,{api,money,labels});}
- render(){return h('div',{className:location.pathname==='/admin'?'':'customer-flow'},(location.pathname==='/admin'||this.state.token||this.state.step!=='menu')?this.header():null,this.state.demo?h('div',{className:'demo-banner'},'DEMO • Catalog under review • No real charges or messages'):null,location.pathname==='/admin'?this.admin():this.state.token?this.tracking():this.state.step==='checkout'?this.checkout():this.state.step==='review'?this.review():this.storefront(),h('footer',null,h('div',{className:'wrap'},h('strong',null,'ACE BOUDIN BALL EXPRESS'),h('span',null,'Pickup ordering · Guest checkout'),h('a',{href:'/admin'},'Staff dashboard'))));}
+ render(){
+  const s=this.state,admin=location.pathname==='/admin';
+  const view=admin?this.admin():s.token?this.tracking():s.step==='checkout'?this.checkout():s.step==='review'?this.review():s.step==='pickup-window'?this.pickupWindowScreen():this.storefront();
+  return h('div',{className:admin?'':'customer-flow'},(admin||s.token||s.step==='checkout'||s.step==='review')?this.header():null,
+   s.demo?h('div',{className:'demo-banner'},'DEMO • Catalog under review • No real charges or messages'):null,view,
+   h('footer',null,h('div',{className:'wrap'},h('strong',null,'ACE BOUDIN BALL EXPRESS'),h('span',null,'Pickup ordering · Guest checkout'),h('a',{href:'/admin'},'Staff dashboard'))));
+ }
 }
 ReactDOM.render(h(App),document.getElementById('root'));
