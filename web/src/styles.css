@@ -302,6 +302,7 @@
 }
 .admin-flow .site-header{background:var(--admin-surface);border-color:var(--admin-border)}
 .admin-flow .nav-wrap{min-height:66px;max-width:1380px}
+.admin-flow .admin-storefront-link{display:block;text-align:right}
 .admin-flow .demo-banner{background:#f4e8d8;color:#614321}
 .admin-flow .kitchen-dashboard{max-width:1380px;padding-block:32px 60px}
 .kitchen-dashboard :is(h1,h2,h3){font-family:var(--ace-inter);letter-spacing:-.035em}

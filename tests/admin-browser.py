@@ -45,6 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 errors = []
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(URL + '/admin')
+                expect(page.get_by_role('link', name='View storefront')).to_be_visible()
                 page.get_by_label('Staff access token').fill('local-demo-admin')
                 page.get_by_role('button', name='Load orders').click()
                 nav = page.get_by_role('navigation', name='Admin sections')

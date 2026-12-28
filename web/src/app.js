@@ -259,7 +259,7 @@ class App extends React.Component{
    h('section',{className:'panel'},h('h2',null,'Your items'),this.reviewedItems().map(x=>h('div',{className:'summary-row',key:x.id},h('div',null,h('strong',null,x.name),h('small',null,x.qty+' × '+money(x.price))),h('strong',null,money(x.qty*x.price)))),button('Edit cart',()=>this.openBasket(),{className:'secondary full'}),h('h2',{className:'pickup-heading'},'Pickup'),this.pickupInfo()),
    h('aside',{className:'panel'},h('h2',null,'Order summary'),this.error(),this.state.review?this.summary():h('p',{role:'status'},this.state.busy?'Getting current prices…':'Review unavailable.'),!this.state.review&&!this.state.busy?button('Refresh order review',()=>this.goReview(),{className:'secondary full'}):null,button('Continue to checkout',()=>this.choosePickup(),{className:'primary full',disabled:this.state.busy||!this.state.review||(!this.attempt&&this.state.pickup?.acceptingOrders===false)}),h('p',{className:'muted tiny'},'No account required. Prices and tax are calculated by the server.'))
   ));}
- header(){const n=this.items().reduce((a,x)=>a+x.qty,0);return h('header',{className:'site-header'},h('div',{className:'nav-wrap'},h('a',{className:'brand',href:'/'},h('span',{className:'brand-mark'},'A'),h('span',null,'ACE',h('small',null,'BOUDIN BALL EXPRESS'))),h('nav',{'aria-label':'Main navigation'},h('a',{href:'/#menu',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.goMenu();}}},'Menu'),h('a',{className:'cart-link',href:'/#basket',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.openBasket();}}},'Your bag ',h('span',null,n)))));}
+ header(admin){const n=this.items().reduce((a,x)=>a+x.qty,0);return h('header',{className:'site-header'},h('div',{className:'nav-wrap'},h('a',{className:'brand',href:'/'},h('span',{className:'brand-mark'},'A'),h('span',null,'ACE',h('small',null,'BOUDIN BALL EXPRESS'))),h('nav',{'aria-label':'Main navigation'},admin?h('a',{className:'admin-storefront-link',href:'/'},'View storefront'):[h('a',{key:'menu',href:'/#menu',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.goMenu();}}},'Menu'),h('a',{key:'cart',className:'cart-link',href:'/#basket',onClick:e=>{if(!this.state.token&&location.pathname!='/admin'){e.preventDefault();this.openBasket();}}},'Your bag ',h('span',null,n))])));}
  error(){return this.state.error?h('div',{className:'error',role:'alert'},this.state.error):null;}
  summary(){const t=this.totals();return h('div',{className:'totals'},h('div',null,h('span',null,'Subtotal'),h('strong',null,money(t.subtotal))),h('div',null,h('span',null,'Tax'),h('strong',null,money(t.tax))),h('div',{className:'grand'},h('span',null,'Total'),h('strong',null,money(t.total))));}
  basket(){
@@ -374,13 +374,13 @@ class App extends React.Component{
   const showHeader=admin||s.token||s.step==='checkout'||s.step==='review';
   const view=admin?this.admin():s.token?this.tracking():s.step==='checkout'?this.checkout():s.step==='review'?this.review():s.step==='pickup-window'?this.pickupWindowScreen():s.step==='selector'?this.menuSelector():s.step==='food'?h(FoodCarousel,{onContinue:filter=>this.goMenu(false,filter)}):s.step==='location'?this.locationView():this.storefront();
   const screen=admin?view:React.cloneElement(view,{key:s.token?'tracking':s.step});
-  return h('div',{className:admin?'admin-flow':'customer-flow'},showHeader?this.header():null,
+  return h('div',{className:admin?'admin-flow':'customer-flow'},showHeader?this.header(admin):null,
    s.demo?h('div',{className:'demo-banner'},'DEMO • Catalog under review • No real charges or messages'):null,screen,
    h('footer',null,h('div',{className:'wrap'},h('strong',null,'ACE BOUDIN BALL EXPRESS'),h('span',null,'Pickup ordering · Guest checkout'),
     !admin&&!s.token&&s.step==='menu'?button('Browse menu options',()=>this.setState({step:'selector'},()=>this.focusSection('selector-heading')),{className:'figma-footer-link'}):null,
     !admin&&!s.token&&s.step==='menu'?button('Browse by food',()=>this.setState({step:'food'}),{className:'figma-footer-link'}):null,
     !admin&&!s.token&&s.step==='menu'?button('Location',()=>this.openLocation(),{className:'figma-footer-link'}):null,
-    h('a',{href:'/admin'},'Staff dashboard'))));
+    admin?null:h('a',{href:'/admin'},'Staff dashboard'))));
  }
 }
 ReactDOM.render(h(App),document.getElementById('root'));
