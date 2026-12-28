@@ -18,7 +18,7 @@ export function config(env=process.env){const demo=env.DEMO_MODE!=='false';const
 function json(res,status,obj){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(obj));}
 async function raw(req){let n=0;const buf=[];for await(const b of req){n+=b.length;if(n>65536)fail('Request too large',413);buf.push(b);}return Buffer.concat(buf);}
 async function body(req){if(!String(req.headers['content-type']).startsWith('application/json'))fail('JSON required',415);try{const b=JSON.parse(await raw(req));if(!b||typeof b!=='object'||Array.isArray(b))fail('JSON object required');return b;}catch(e){if(e instanceof Problem)throw e;fail('Invalid JSON');}}
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml'};
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.webp':'image/webp','.woff2':'font/woff2'};
 export function createApp(cfg,overrides={}){
  const db=openConfiguredDb(cfg);const defaults=cfg.pickup;cfg={...cfg};Object.defineProperty(cfg,'pickup',{get:()=>pickupSettings(db,cfg,defaults)});const catalog=()=>kitchenCatalog(db,defaults);const stripeCreate=overrides.stripeCreate||stripeCheckout;const getSession=overrides.getSession||stripeGet;const notify=overrides.notify||sendNotification;const getInvoice=overrides.getInvoice||stripeInvoice;
  const byId=id=>typeof id==='string'?db.prepare('SELECT * FROM orders WHERE id=?').get(id):undefined;const byToken=token=>typeof token==='string'?db.prepare('SELECT * FROM orders WHERE token=?').get(token):undefined;const unpack=r=>({...JSON.parse(r.payload),id:r.id,token:r.token,status:r.status,invoice:r.invoice,created:r.created,updated:r.updated});
@@ -99,7 +99,7 @@ export function createApp(cfg,overrides={}){
  }
 
  const limits=new Map();function throttle(req){const k=req.socket.remoteAddress||'unknown',t=Date.now();let a=limits.get(k);if(!a||t-a.start>60000)a={start:t,n:0};if(++a.n>90)fail('Too many requests',429);limits.set(k,a);if(limits.size>10000)for(const [k,v] of limits)if(t-v.start>60000)limits.delete(k);}
- async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const u=new URL(req.url,'http://local'),p=u.pathname,m=req.method;
+ async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src https://www.openstreetmap.org/export/embed.html; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const u=new URL(req.url,'http://local'),p=u.pathname,m=req.method;
  try{if(p.startsWith('/api/')&&!p.includes('/webhooks/'))throttle(req);
   if(m==='GET'&&p==='/api/ready'){try{db.prepare('SELECT 1 AS ready').get();return json(res,200,{ready:true});}catch{return json(res,503,{ready:false});}}
   if(m==='GET'&&p==='/api/menu')return json(res,200,{items:catalog(),demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});

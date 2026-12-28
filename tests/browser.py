@@ -36,7 +36,38 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.get_by_role('heading',name='Full Menu')).to_be_visible()
                 product=page.get_by_role('button',name='Select The ACE Classic')
                 expect(product).to_be_visible()
+                page.wait_for_function("""() => {
+                  const images = [...document.querySelectorAll('.figma-grid img')];
+                  return images.length === 4 && images.every(image => image.complete && image.naturalWidth > 0);
+                }""")
+                assert page.evaluate("""async () => {
+                  await document.fonts.load('400 42px Inter');
+                  await document.fonts.load('700 12px "IBM Plex Mono"');
+                  return [...document.fonts].some(font => font.family === 'Inter' && font.status === 'loaded') &&
+                         [...document.fonts].some(font => font.family.replaceAll('"', '') === 'IBM Plex Mono' && font.status === 'loaded');
+                }""")
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                frame=page.locator('.figma-menu')
+                assert frame.evaluate("""frame => {
+                  const {left, width} = frame.getBoundingClientRect();
+                  const split = innerWidth <= 760 ? .94 : .85;
+                  return Math.abs(width - innerWidth * split) < 2 &&
+                         Math.abs(left - (innerWidth - width) / 2) < 2 &&
+                         getComputedStyle(frame).backgroundColor === 'rgb(0, 0, 0)' &&
+                         getComputedStyle(document.querySelector('.customer-flow')).backgroundColor === 'rgb(0, 0, 0)';
+                }""")
+                if width==1006:
+                    page.get_by_role('button',name='Browse menu options').click()
+                    expect(page.get_by_role('heading',name='Choose your selector')).to_be_focused()
+                    expect(page.get_by_role('button',name='Daily Specials — not available')).to_be_disabled()
+                    page.wait_for_function("""() => {
+                      const icons = [...document.querySelectorAll('.figma-selector-card img')];
+                      return icons.length === 2 && icons.every(icon => icon.complete && icon.naturalWidth > 0);
+                    }""")
+                    capture(page,width,height,'menu-selector',frame=True)
+                    page.get_by_role('button',name='Next ›').click()
+                    expect(page.get_by_role('heading',name='Full Menu')).to_be_focused()
+                    page.get_by_role('heading',name='Full Menu').blur()
                 capture(page,width,height,'menu-frame',frame=True)
                 capture(page,width,height,'menu-page')
                 cart=page.get_by_role('button',name='Cart (0)',exact=True)
@@ -48,8 +79,21 @@ with tempfile.TemporaryDirectory() as tmp:
                 expect(page.get_by_role('heading',name='The good stuff.')).to_be_focused()
                 expect(cart).to_have_attribute('aria-controls','basket')
                 page.get_by_role('button',name='Combos & Platters',exact=True).click()
-                expect(page.get_by_role('button',name='High Roller Platter — not available to order')).to_be_disabled()
+                platter=page.get_by_role('button',name='Preview High Roller Platter')
+                expect(platter).to_be_enabled()
                 capture(page,width,height,'combos-frame',frame=True)
+                platter.click()
+                expect(page.get_by_role('heading',name='High Roller Platter (Combos & Platters)')).to_be_focused()
+                expect(page.get_by_role('button',name='Add to Cart',exact=True)).to_be_disabled()
+                capture(page,width,height,'platter-detail',frame=True)
+                page.get_by_role('button',name='By The BALL',exact=True).click()
+                capture(page,width,height,'by-the-ball',frame=True)
+                page.get_by_role('button',name='Preview By The Ball (1 ct.)',exact=True).click()
+                capture(page,width,height,'ball-detail',frame=True)
+                page.get_by_role('button',name='Scarlet-Fire',exact=True).click()
+                expect(page.get_by_role('button',name='Scarlet-Fire',exact=True)).to_have_attribute('aria-pressed','true')
+                expect(page.get_by_role('button',name='Add to Cart',exact=True)).to_be_disabled()
+                expect(page.get_by_role('button',name='Cart (0)',exact=True)).to_be_visible()
                 page.get_by_role('button',name='Signature Balls',exact=True).click()
                 product.focus()
                 page.keyboard.press('Space')
@@ -78,6 +122,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 checkout.click()
                 expect(page.get_by_role('heading',name='Guest checkout')).to_be_focused()
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert abs(page.locator('.checkout').bounding_box()['width']-page.locator('footer .wrap').bounding_box()['width'])<2
                 capture(page,width,height,'checkout')
                 page.get_by_role('button',name='← Back to review').click()
                 expect(page.get_by_role('heading',name='Review your order')).to_be_focused()
@@ -88,5 +133,168 @@ with tempfile.TemporaryDirectory() as tmp:
                 else: page.get_by_role('checkbox').check()
                 page.get_by_role('button',name='Continue to demo payment').click();expect(page.get_by_role('heading',name='Awaiting payment')).to_be_visible();page.get_by_role('button',name='Simulate successful payment').click();expect(page.get_by_role('heading',name='Payment confirmed')).to_be_visible();tracking=page.url
                 page.goto('http://localhost:3137/admin');page.get_by_label('Staff access token').fill('local-demo-admin');page.get_by_role('button',name='Load orders').click();card=page.locator('.admin-order').first;card.get_by_role('button',name='Mark In the kitchen').click();card.get_by_role('button',name='Mark Ready for pickup').click();page.goto(tracking);expect(page.get_by_role('heading',name='Ready for pickup')).to_be_visible();assert page.evaluate('document.documentElement.scrollWidth <= innerWidth');assert not errors,errors;page.close();print(f'PASS {width}x{height}: keyboard focus, filtering, cart persistence, required contact, consent, payment, staff status and tracking')
+            page=browser.new_page(viewport={'width':390,'height':844},reduced_motion='reduce')
+            url='http://localhost:3137'
+            staff={'Authorization':'Bearer local-demo-admin'}
+            settings=page.request.get(url+'/api/admin/settings',headers=staff).json()['settings']
+
+            def set_disabled(ids):
+                response=page.request.post(url+'/api/admin/settings',headers=staff,data={**settings,'disabledItems':ids})
+                assert response.ok
+
+            def add_product(name):
+                page.get_by_role('button',name='Select '+name,exact=True).click()
+                page.get_by_role('button',name='Add to Cart',exact=True).click()
+
+            try:
+                page.goto(url+'/')
+                add_product('The ACE Classic')
+                add_product('Bayou Bites')
+                page.get_by_role('button',name='Cart (2)',exact=True).click()
+                review=page.get_by_role('button',name='Review order',exact=True)
+                set_disabled(['aceclassic'])
+                review.click()
+                basket=page.locator('#basket')
+                expect(basket.get_by_role('heading')).to_be_focused()
+                expect(basket.get_by_text('Currently unavailable.')).to_be_visible()
+                expect(review).to_be_disabled()
+                expect(basket.get_by_role('button',name='Add one The ACE Classic')).to_be_disabled()
+                basket.get_by_role('button',name='Remove The ACE Classic',exact=True).click()
+                expect(review).to_be_enabled()
+                review.click()
+                page.get_by_role('button',name='Continue to checkout').click()
+                page.get_by_label('Email address').fill('qa@example.invalid')
+                set_disabled(['aceclassic','bayoubites'])
+                page.get_by_role('button',name='Continue to demo payment').click()
+                expect(basket.get_by_role('heading')).to_be_focused()
+                expect(basket.get_by_text('Currently unavailable.')).to_be_visible()
+                expect(review).to_be_disabled()
+                assert page.evaluate("sessionStorage.getItem('ace-checkout-attempt')") is None
+                basket.get_by_role('button',name='Remove Bayou Bites',exact=True).click()
+                expect(basket.get_by_text('Your bag is empty.')).to_be_visible()
+                print('PASS unavailable items remain removable after both quote and checkout rejection')
+            finally:
+                set_disabled(settings['disabledItems'])
+                page.close()
+
+            for motion in ['no-preference','reduce']:
+                page=browser.new_page(viewport={'width':390,'height':844},reduced_motion=motion)
+                page.goto(url+'/')
+                rail=page.locator('.figma-grid')
+                tile=page.get_by_role('button',name='Select The ACE Classic')
+                expect(tile).to_be_visible()
+                assert rail.evaluate('(rail) => rail.scrollWidth > rail.clientWidth')
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert rail.evaluate('(rail) => getComputedStyle(rail).overflowY')=='hidden'
+                rail.evaluate('''rail => {
+                  rail.style.scrollSnapType = 'none';
+                  rail.scrollLeft = rail.firstElementChild.offsetWidth / 2;
+                }''')
+                if motion=='no-preference' and page.evaluate("CSS.supports('animation-timeline: view(inline)')"):
+                    expect(tile).to_have_css('animation-name','ace-card-rise, ace-card-fall')
+                    page.wait_for_function('''() => {
+                      const tile = document.querySelector('.figma-tile');
+                      const styles = getComputedStyle(tile);
+                      return styles.translate !== 'none' && Number(styles.opacity) < 1;
+                    }''')
+                    if SCREENSHOT_DIR:
+                        rail.screenshot(path=str(SCREENSHOT_DIR/'390x844-menu-rail-scrolled.png'))
+                else:
+                    expect(tile).to_have_css('animation-name','none')
+                tile.focus()
+                expect(tile).to_have_css('translate','none')
+                print(f'PASS clipped menu rail and keyboard focus with {motion} motion preference')
+                moving=motion=='no-preference'
+                expect(page.locator('main')).to_have_css('animation-name','ace-screen-in' if moving else 'none')
+                expect(rail).to_have_css('animation-name','ace-content-in' if moving else 'none')
+                page.keyboard.press('Enter')
+                dialog=page.get_by_role('dialog')
+                expect(dialog).to_have_css('animation-name','ace-dialog-in' if moving else 'none')
+                page.keyboard.press('Escape')
+                expect(dialog).to_have_count(0)
+                expect(tile).to_be_focused()
+                page.keyboard.press('Enter')
+                page.get_by_role('button',name='Add to Cart',exact=True).click()
+                cart=page.get_by_role('button',name='Cart (1)',exact=True)
+                expect(cart.locator('.figma-cart-count')).to_have_css('animation-name','ace-count-in' if moving else 'none')
+                cart.click()
+                basket=page.locator('#basket')
+                expect(basket).to_have_css('animation-name','ace-content-in' if moving else 'none')
+                expect(basket.get_by_role('heading')).to_be_focused()
+                print(f'PASS screen, dialog, badge and cart micro-transitions with {motion} motion preference')
+                page.close()
+
+            for width,height,motion in [(1006,694,'no-preference'),(390,844,'reduce')]:
+                page=browser.new_page(viewport={'width':width,'height':height},reduced_motion=motion)
+                page.goto(url+'/')
+                page.get_by_role('button',name='Browse by food',exact=True).click()
+                expect(page.get_by_role('heading',name='Choose food')).to_be_focused()
+                carousel=page.get_by_role('radiogroup',name='Food categories')
+                wings=carousel.get_by_role('radio',name="Queen's Speciality Wings")
+                boudin=carousel.get_by_role('radio',name='Boudin Balls')
+                fries=carousel.get_by_role('radio',name='Cajun Fries')
+                expect(wings).to_have_attribute('aria-checked','true')
+                page.wait_for_function("""() => {
+                  const art = [...document.querySelectorAll('.figma-food-card img')];
+                  return art.length === 4 && art.every(image => image.complete && image.naturalWidth > 0);
+                }""")
+                assert carousel.evaluate('(rail) => rail.scrollWidth > rail.clientWidth')
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                capture(page,width,height,'choose-food',frame=True)
+                wings.focus()
+                page.keyboard.press('ArrowLeft')
+                expect(boudin).to_be_focused()
+                expect(boudin).to_have_attribute('aria-checked','true')
+                page.get_by_role('button',name='Next food category').click()
+                expect(wings).to_have_attribute('aria-checked','true')
+                carousel.evaluate('rail => rail.scrollTo({left: rail.scrollWidth})')
+                expect(fries).to_have_attribute('aria-checked','true')
+                page.get_by_role('button',name='Next ›',exact=True).click()
+                expect(page.get_by_role('button',name='Sides',exact=True)).to_have_attribute('aria-pressed','true')
+                page.get_by_role('button',name='Browse by food',exact=True).click()
+                page.get_by_role('button',name='Previous food category').click()
+                page.get_by_role('button',name='Next ›',exact=True).click()
+                expect(page.get_by_role('button',name='Signature Balls',exact=True)).to_have_attribute('aria-pressed','true')
+                page.get_by_role('button',name='Select The ACE Classic').click()
+                page.get_by_role('button',name='Add to Cart',exact=True).click()
+                expect(page.get_by_role('button',name='Cart (1)',exact=True)).to_be_visible()
+                print(f'PASS {width}x{height}: choose food artwork, keyboard, scroll, and menu routing')
+                page.close()
+
+            page=browser.new_page(viewport={'width':1006,'height':694},reduced_motion='reduce')
+            page.route('https://www.openstreetmap.org/export/embed.html*',
+                       lambda route:route.fulfill(content_type='text/html',body='<p>Map fixture</p>'))
+            try:
+                page.goto(url+'/')
+                page.get_by_role('button',name='Location',exact=True).click()
+                expect(page.get_by_text('The pickup address has not been configured.')).to_be_visible()
+                expect(page.locator('iframe')).to_have_count(0)
+                page.goto(url+'/admin')
+                page.get_by_label('Staff access token').fill('local-demo-admin')
+                page.get_by_role('button',name='Load orders').click()
+                page.get_by_role('button',name='Operating settings').click()
+                page.get_by_label('Pickup address',exact=True).fill('Fixture pickup entrance')
+                page.get_by_label('Hours (approved text)',exact=True).fill('Fixture hours')
+                page.get_by_label('Latitude',exact=True).fill('0')
+                page.get_by_label('Longitude',exact=True).fill('-95')
+                page.get_by_role('button',name='Save settings').click()
+                expect(page.get_by_role('status').filter(has_text='Fixture pickup entrance')).to_be_visible()
+                page.goto(url+'/')
+                page.get_by_role('button',name='Location',exact=True).click()
+                expect(page.get_by_role('heading',name='Location')).to_be_focused()
+                expect(page.get_by_text('Fixture pickup entrance',exact=True)).to_be_visible()
+                expect(page.get_by_text('Fixture hours',exact=True)).to_be_visible()
+                expect(page.get_by_role('link',name='Get directions')).to_have_attribute(
+                    'href','https://www.google.com/maps/dir/?api=1&destination=0%2C-95')
+                frame=page.locator('iframe[title="Map showing the pickup entrance"]')
+                assert 'marker=0%2C-95' in frame.get_attribute('src')
+                expect(page.frame_locator('iframe').get_by_text('Map fixture')).to_be_visible()
+                page.get_by_role('button',name='Back to menu').click()
+                expect(page.get_by_role('heading',name='Full Menu')).to_be_focused()
+                print('PASS unconfigured location, manager pin, embedded map, and directions')
+            finally:
+                response=page.request.post(url+'/api/admin/settings',headers=staff,data=settings)
+                assert response.ok
+                page.close()
             browser.close()
     finally: server.terminate();server.wait(timeout=10)

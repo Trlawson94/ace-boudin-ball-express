@@ -3,6 +3,11 @@
  const date=value=>value?new Date(value).toLocaleString():'Not recorded';
  const field=(label,id,value,onChange,props={})=>h('label',{htmlFor:id},label,h('input',{id,value,onChange:e=>onChange(e.target.value),...props}));
  const select=(label,id,value,options,onChange)=>h('label',{htmlFor:id},label,h('select',{id,value,onChange:e=>onChange(e.target.value)},options.map(([v,t])=>h('option',{key:v,value:v},t))));
+ const editableSettings=settings=>({
+  ...settings,
+  mapLatitude:settings.mapPin?String(settings.mapPin.latitude):'',
+  mapLongitude:settings.mapPin?String(settings.mapPin.longitude):''
+ });
  class KitchenDashboard extends React.Component{
   constructor(p){super(p);this.state={token:'',data:null,status:'active',source:'all',q:'',busy:false,error:'',settings:null,catalog:[],audit:null};this.request=0;}
   headers(){return {Authorization:'Bearer '+this.state.token};}
@@ -21,17 +26,25 @@
   }
   async operations(){
    this.setState({busy:true,error:''});
-   try{const r=await this.props.api('/api/admin/settings',{headers:this.headers()});this.setState({settings:r.settings,catalog:r.catalog,busy:false});}catch(e){this.failure(e);}
+   try{const r=await this.props.api('/api/admin/settings',{headers:this.headers()});this.setState({settings:editableSettings(r.settings),catalog:r.catalog,busy:false});}catch(e){this.failure(e);}
   }
   async save(e){
    e.preventDefault();this.setState({busy:true,error:''});
-   try{const r=await this.props.api('/api/admin/settings',{method:'POST',headers:this.headers(),body:JSON.stringify(this.state.settings)});this.setState({settings:r.settings,catalog:r.catalog});await this.load();}catch(e){this.failure(e);}
+   const {mapLatitude,mapLongitude,...settings}=this.state.settings;
+   const mapPin=mapLatitude||mapLongitude?{
+    latitude:mapLatitude===''?null:Number(mapLatitude),
+    longitude:mapLongitude===''?null:Number(mapLongitude)
+   }:null;
+   try{const r=await this.props.api('/api/admin/settings',{method:'POST',headers:this.headers(),body:JSON.stringify({...settings,mapPin})});this.setState({settings:editableSettings(r.settings),catalog:r.catalog});await this.load();}catch(e){this.failure(e);}
   }
   async audit(){
    this.setState({busy:true,error:''});
    try{const r=await this.props.api('/api/admin/audit',{headers:this.headers()});this.setState({audit:r.records,busy:false});}catch(e){this.failure(e);}
   }
-  patch(key,value){this.setState(s=>({settings:{...s.settings,[key]:value}}));}
+  patch(key,value){this.setState(s=>({settings:{
+   ...s.settings,[key]:value,
+   ...(key==='address'&&value.trim()!==s.settings.address.trim()?{mapLatitude:'',mapLongitude:''}:{})
+  }}));}
   logout(){this.request++;this.setState({token:'',data:null,settings:null,catalog:[],audit:null,busy:false,error:''});}
   order(o){
    const {money,labels}=this.props,p=o.pickup;
@@ -58,7 +71,18 @@
      h('div',{className:'kitchen-grid'},d.orders.length?d.orders.map(o=>this.order(o)):h('p',null,'No matching orders.')),
      h('div',{className:'kitchen-row'},h('button',{className:'secondary',disabled:s.busy||!d.offset,onClick:()=>this.load(Math.max(0,d.offset-d.limit))},'Previous'),h('span',null,'Showing '+(d.orders.length?d.offset+1:0)+'–'+(d.offset+d.orders.length)),h('button',{className:'secondary',disabled:s.busy||!d.hasMore,onClick:()=>this.load(d.offset+d.limit)},'Next')),
      d.actor.role==='manager'?h('div',{className:'kitchen-row'},h('button',{className:'secondary',disabled:s.busy,onClick:()=>this.operations()},'Operating settings'),h('button',{className:'secondary',disabled:s.busy,onClick:()=>this.audit()},'Audit history')):null,
-     s.settings?h('form',{className:'panel kitchen-settings',onSubmit:e=>this.save(e)},h('h2',null,'Operating settings'),field('Pickup address','ops-address',s.settings.address,v=>this.patch('address',v),{maxLength:500}),field('Hours (approved text)','ops-hours',s.settings.hours,v=>this.patch('hours',v),{maxLength:500}),field('Pickup instructions','ops-instructions',s.settings.instructions,v=>this.patch('instructions',v),{maxLength:1000}),h('label',{className:'check'},h('input',{type:'checkbox',checked:s.settings.acceptingOrders,onChange:e=>this.patch('acceptingOrders',e.target.checked)}),'Accept new orders'),h('p',null,'Live intake also requires server enablement, address and hours.'),h('h3',null,'Pause individual menu items'),s.catalog.map(item=>h('label',{className:'check',key:item.id},h('input',{type:'checkbox',checked:s.settings.disabledItems.includes(item.id),onChange:e=>this.patch('disabledItems',e.target.checked?[...s.settings.disabledItems,item.id]:s.settings.disabledItems.filter(id=>id!==item.id))}),item.name)),h('button',{className:'primary',type:'submit',disabled:s.busy},'Save settings')):null,
+     s.settings?h('form',{className:'panel kitchen-settings',onSubmit:e=>this.save(e)},h('h2',null,'Operating settings'),
+      field('Pickup address','ops-address',s.settings.address,v=>this.patch('address',v),{maxLength:500}),
+      field('Hours (approved text)','ops-hours',s.settings.hours,v=>this.patch('hours',v),{maxLength:500}),
+      field('Pickup instructions','ops-instructions',s.settings.instructions,v=>this.patch('instructions',v),{maxLength:1000}),
+      h('fieldset',null,h('legend',null,'Pickup map pin'),
+       field('Latitude','ops-latitude',s.settings.mapLatitude,v=>this.patch('mapLatitude',v),{type:'number',step:'any',min:-85,max:85}),
+       field('Longitude','ops-longitude',s.settings.mapLongitude,v=>this.patch('mapLongitude',v),{type:'number',step:'any',min:-180,max:180}),
+       h('small',null,'Use coordinates for the pickup entrance. Leave both blank to hide the map.')),
+      h('label',{className:'check'},h('input',{type:'checkbox',checked:s.settings.acceptingOrders,onChange:e=>this.patch('acceptingOrders',e.target.checked)}),'Accept new orders'),
+      h('p',null,'Live intake also requires server enablement, address and hours.'),h('h3',null,'Pause individual menu items'),
+      s.catalog.map(item=>h('label',{className:'check',key:item.id},h('input',{type:'checkbox',checked:s.settings.disabledItems.includes(item.id),onChange:e=>this.patch('disabledItems',e.target.checked?[...s.settings.disabledItems,item.id]:s.settings.disabledItems.filter(id=>id!==item.id))}),item.name)),
+      h('button',{className:'primary',type:'submit',disabled:s.busy},'Save settings')):null,
      s.audit?h('section',{className:'panel'},h('h2',null,'Recent audit history'),s.audit.length?s.audit.map(r=>h('p',{key:r.id},date(r.created)+' · '+r.actor_id+' · '+r.action+(r.order_id?' · '+r.order_id+' · '+r.before_value+' → '+r.after_value:''))):h('p',null,'No audit records.')):null):null);
   }
  }

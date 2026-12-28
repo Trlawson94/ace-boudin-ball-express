@@ -40,7 +40,7 @@ export function pickupSettings(db,cfg,defaults){
  // Preserve the integrated environment-only contract until a manager saves settings.
  if(defaults&&!db.prepare('SELECT payload FROM kitchen_settings WHERE id=?').get('default'))return {...defaults};
  const s=settings(db,defaults);
- return {address:s.address,hours:s.hours,instructions:s.instructions,acceptingOrders:s.acceptingOrders&&(cfg.demo||(cfg.pickupEnabled??defaults?.acceptingOrders??false)&&Boolean(s.address&&s.hours))};
+ return {address:s.address,hours:s.hours,instructions:s.instructions,...(s.mapPin?{mapPin:s.mapPin}:{}),acceptingOrders:s.acceptingOrders&&(cfg.demo||(cfg.pickupEnabled??defaults?.acceptingOrders??false)&&Boolean(s.address&&s.hours))};
 }
 export function kitchenCatalog(db,defaults){
  const disabled=new Set(settings(db,defaults).disabledItems);
@@ -48,6 +48,15 @@ export function kitchenCatalog(db,defaults){
 }
 function audit(db,actor,action,orderId,before,after){
  db.prepare('INSERT INTO kitchen_audit(id,actor_id,action,order_id,before_value,after_value,created) VALUES(?,?,?,?,?,?,?)').run(randomUUID(),actor.id,action,orderId,JSON.stringify(before),JSON.stringify(after),now());
+}
+function mapPin(input,address,before){
+ if(input.mapPin===undefined)return address===before.address?before.mapPin:null;
+ if(input.mapPin===null)return null;
+ const {latitude,longitude}=input.mapPin;
+ if(!address||!Number.isFinite(latitude)||Math.abs(latitude)>85||!Number.isFinite(longitude)||Math.abs(longitude)>180){
+  fail('A map pin needs a pickup address, latitude from -85 to 85 and longitude from -180 to 180.');
+ }
+ return {latitude,longitude};
 }
 export function saveSettings(db,actor,input,defaults){
  manager(actor);
@@ -60,6 +69,8 @@ export function saveSettings(db,actor,input,defaults){
  s.acceptingOrders=input.acceptingOrders;s.disabledItems=[...new Set(input.disabledItems)].sort();
  return tx(db,()=>{
   const before=settings(db,defaults);
+  const pin=mapPin(input,s.address,before);
+  if(pin)s.mapPin=pin;
   db.prepare('INSERT INTO kitchen_settings(id,payload,updated) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated=excluded.updated').run('default',JSON.stringify(s),now());
   audit(db,actor,'settings',null,before,s);return s;
  });
