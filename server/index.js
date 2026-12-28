@@ -1,10 +1,12 @@
+import {menu} from './menu.js';
+import {kitchenCatalog,managerCatalog,saveCatalog} from './catalog.js';
 import http from 'node:http';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openConfiguredDb,tx} from './db.js';
-import {staffCredentials,staffActor,settings,pickupSettings,kitchenCatalog,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime,operatingPickupWindows,updatePickupWindows} from './kitchen.js';
+import {staffCredentials,staffActor,settings,pickupSettings,saveSettings,kitchenOrders,advanceOrder,auditHistory,assignPickupTime,operatingPickupWindows,updatePickupWindows} from './kitchen.js';
 import {getPickupTime,pickupTimeView,pickupWindows,pickupWindowView,requestedPickupWindow} from './pickup-time.js';
 import {databaseSettings} from './database-config.js';
 import {createSmsHandler} from './sms.js';
@@ -131,7 +133,11 @@ export function createApp(cfg,overrides={}){
  async function handler(req,res){res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");const u=new URL(req.url,'http://local'),p=u.pathname,m=req.method;
  try{if(p.startsWith('/api/')&&!p.includes('/webhooks/'))throttle(req);
   if(m==='GET'&&p==='/api/ready'){try{db.prepare('SELECT 1 AS ready').get();return json(res,200,{ready:true});}catch{return json(res,503,{ready:false});}}
-  if(m==='GET'&&p==='/api/menu')return json(res,200,{items:catalog(),demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});
+  if(m==='GET'&&p==='/api/menu'){
+   const items=catalog();
+   return json(res,200,{items:items.filter(item=>!item.archived),retiredItems:items.filter(item=>item.archived)
+    .map(({id,name,price,unit})=>({id,name,price,unit,archived:true,available:false})),demo:cfg.demo,taxBps:cfg.taxBps,pickup:cfg.pickup});
+  }
   if(m==='GET'&&p==='/api/pickup-windows'){
    const acceptingOrders=cfg.pickup.acceptingOrders!==false;
    return json(res,200,{acceptingOrders,windows:acceptingOrders?pickupWindows(db).map(pickupWindowView):[]});
@@ -169,8 +175,10 @@ export function createApp(cfg,overrides={}){
    if(m==='POST'&&p==='/api/admin/pickup-time'){const r=assignPickupTime(db,cfg,actor,await body(req),enqueue,view);void drain();return json(res,200,r);}
    if(m==='GET'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:operatingPickupWindows(db,actor),acceptingOrders:cfg.pickup.acceptingOrders!==false});
    if(m==='POST'&&p==='/api/admin/pickup-windows')return json(res,200,{windows:updatePickupWindows(db,actor,await body(req)),acceptingOrders:cfg.pickup.acceptingOrders!==false});
-   if(m==='GET'&&p==='/api/admin/settings')return json(res,200,{settings:settings(db,defaults),pickup:cfg.pickup,catalog:catalog(),actor});
-   if(m==='POST'&&p==='/api/admin/settings'){const s=saveSettings(db,actor,await body(req),defaults);return json(res,200,{settings:s,pickup:cfg.pickup,catalog:catalog(),actor});}
+   if(m==='GET'&&p==='/api/admin/catalog')return json(res,200,managerCatalog(db,actor,defaults));
+   if(m==='POST'&&p==='/api/admin/catalog')return json(res,200,saveCatalog(db,actor,defaults,await body(req)));
+   if(m==='GET'&&p==='/api/admin/settings')return json(res,200,{settings:settings(db,defaults),pickup:cfg.pickup,catalog:catalog().filter(item=>menu.some(seed=>seed.id===item.id)),actor});
+   if(m==='POST'&&p==='/api/admin/settings'){const s=saveSettings(db,actor,await body(req),defaults);return json(res,200,{settings:s,pickup:cfg.pickup,catalog:catalog().filter(item=>menu.some(seed=>seed.id===item.id)),actor});}
    if(m==='GET'&&p==='/api/admin/audit')return json(res,200,{records:auditHistory(db,actor,u.searchParams.get('orderId'))});
   }
   if(m==='GET'&&!p.startsWith('/api/')){const file=p==='/'||p==='/admin'?'index.html':p.slice(1);const path=resolve(root,file);if(!path.startsWith(root+'/')||!mime[extname(path)])fail('Not found',404);let content;try{content=await readFile(path);}catch{fail('Not found',404);}res.writeHead(200,{'Content-Type':mime[extname(path)],'Cache-Control':'no-cache'});return res.end(content);}

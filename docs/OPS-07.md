@@ -6,8 +6,16 @@ Baseline ca92caba59f6ef8e0f72e9eb8c3dd8f099629ff0. Supersedes the earlier discon
 
 GET /api/admin/orders accepts status, source, q (literal order/session/invoice substring), limit and offset; default all with up to 200 rows for legacy callers, UI defaults active with 50 rows per page. Financial and delivery evidence is projected from existing PAY-03 and MSG-05 tables. Active held orders remain visible but cannot advance. POST /api/admin/status uses the existing payment eligibility and transition rules; optional expected state retains old API callers, UI sends it. State, audit and existing notification enqueue are atomic in the existing DB transaction. No staff-created payment, refund or cancellation evidence. GET /api/admin/notifications preserved. GET/POST /api/admin/settings reads/updates persistent pickup address, hours, instructions, intake pause and disabled catalog IDs; only manager writes. GET /api/admin/audit (optional orderId) manager only. Public menu/quote, checkout and SMS use the same availability controls; existing price snapshots and idempotency preserved. New orders snapshot pickup text; old orders have no recorded pickup snapshot. Live intake requires explicit environment enablement and configured address/hours. No pickup slot is reserved. No capacity limits, stock counts or policies invented.
 
+## Manager catalog
+
+The admin sidebar separates Orders, Food & prices, Pickup windows, Operating settings and Audit history. Kitchen-role staff see Orders. Managers can publish and edit a food item's name, description, serving size, category, USD price and availability. Use a unique lowercase letters-only menu code for SMS orders. Codes stay fixed after creation.
+
+**Archive** removes an item from storefront listings and SMS ordering. Customers with the item in a saved bag can still identify it as unavailable. **Restore** returns the item with its saved availability setting. Existing orders keep their original line names and prices. Managers must review and archive any sample items before approving the launch catalog.
+
+Manager-only `GET /api/admin/catalog` returns `{items,categories}`. Each item includes its current revision, price in integer cents, archive flag and any legacy availability override. `POST /api/admin/catalog` accepts `action: "save"` with the item fields, `revision` and `create: true` for new items, or `action: "archive"` / `"restore"` with the item ID and revision. Stale writes return 409. The public menu returns active listings in `items` and unavailable archive references in `retiredItems` for saved bags. The same catalog supplies web and SMS pricing. Catalog saves and audit entries share a transaction and use existing tables on both SQLite and PostgreSQL.
+
 ## Persistence
-Migration 003 adds kitchen_settings and kitchen_audit plus indexes; SQLite and PostgreSQL use the same prepared SQL/transaction interface. Run approved PG migrations before app startup. No production migration run. Restrict runtime grants to SELECT/INSERT/UPDATE on settings and SELECT/INSERT on audit; do not grant audit update/delete. No parallel orders, payments, notifications or catalog.
+Migration 003 adds kitchen_settings and kitchen_audit plus indexes; SQLite and PostgreSQL use the same prepared SQL/transaction interface. Run approved PG migrations before app startup. No production migration run. Restrict runtime grants to SELECT/INSERT/UPDATE on settings and SELECT/INSERT on audit; do not grant audit update/delete. Orders, payments, notifications and catalog share the current runtime database.
 
 ## Staff-assigned pickup times
 
@@ -35,3 +43,9 @@ Focused HTTP test added in tests/kitchen.test.js. Actual execution evidence reco
 - Connector-read kitchen service executed with mock dependencies: named-role authentication and manager permissions, live intake gate, availability overlay, financial hold projection and rejection, escaped search and SQL dialect generation, strict/stale transitions, audit/outbox rollback contract passed. Initial mock harness lacked URLSearchParams; rerun with a get-compatible parameter fixture passed. No real provider calls.
 - Node 22.16.0 isolated in-memory SQLite: migration 003 exact Git blob SHA verified, applied twice; source/literal search, settings upsert and audit rollback passed using fixture tables. This is not the full application migration/integration suite.
 - Direct Git checkout unavailable (github.com DNS resolution blocked in local runtime). Full npm run check, npm test and newly added focused HTTP test not executed against latest integrated tree. No PostgreSQL, browser, QA/UAT, CI/CD or live deployment performed. Review and run the HTTP smoke in Codex before operational use.
+
+## Admin catalog verification
+
+- `npm run check` and `node --check server/catalog.js` passed. The new SQLite HTTP regression passed for manager authorization, web and SMS pricing, SMS draft invalidation, concurrent edits, archive/restore, audit and order snapshots.
+- `python3 tests/admin-browser.py` passed on Chromium at 1280px and 360px against a fresh local SQLite database. It exercised the sidebar, item creation, repricing, storefront visibility, archive, restore and audit.
+- The standalone branch's complete Node run had 45 passes and one existing stale-review fixture failure. The fixture correction is tracked in QA-08 PR #10.
