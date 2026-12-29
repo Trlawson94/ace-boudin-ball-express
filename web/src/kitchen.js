@@ -212,25 +212,27 @@
   foodRow(item,disabled){
    const action=item.archived?'restore':'archive', label=item.archived?'Restore':'Archive',status=foodState(item),source=this.props.productImage(item);
    const thumbnail=source?h('img',{src:source,alt:'',loading:'lazy',decoding:'async'}):h('span',null,item.archived?'No photo':'Add photo');
-   return h('li',{key:item.id},
-    h('div',{className:'kitchen-item-identity'},
+   return h('li',{key:item.id,className:'kitchen-food-card'},
+    h('div',{className:'kitchen-card-media'},
      item.archived?h('div',{className:'kitchen-item-thumbnail'},thumbnail):
       h('button',{type:'button',className:'kitchen-item-thumbnail',disabled,'aria-label':(source?'Change':'Add')+' photo for '+item.name,
        onClick:()=>this.editFood(item,'food-photo')},thumbnail),
-     h('div',null,h('strong',null,item.name),h('small',{className:'muted'},item.category+' · '+item.unit+' · '+item.id))),
-    h('div',{className:'kitchen-catalog-price'},h('strong',null,this.props.money(item.price)),
      h('small',{className:'kitchen-tag','data-state':status},status)),
+    h('div',{className:'kitchen-item-identity'},h('h3',null,item.name),h('small',{className:'muted'},item.category+' · '+item.unit),h('small',{className:'kitchen-item-code'},item.id)),
+    h('div',{className:'kitchen-card-bottom'},h('strong',{className:'kitchen-catalog-price'},this.props.money(item.price)),
     h('div',{className:'kitchen-catalog-actions'},
      item.archived?null:h('button',{className:'secondary',disabled,'aria-label':'Edit '+item.name,onClick:()=>this.editFood(item)},'Edit'),
      h('button',{className:'secondary',disabled,'aria-label':label+' '+item.name,onClick:()=>{
       if(item.archived||window.confirm('Remove '+item.name+' from ordering? You can restore it later.'))this.loadFood({action,id:item.id,revision:item.revision});
-     }},label)));
+     }},label))));
   }
   foodEditor(){
    const {food,draft,busy,foodStatus,foodQuery,foodFilter,photoBusy}=this.state;
    const query=foodQuery.trim().toLowerCase();
+   const categoryOrder=new Map(food?.categories.map((category,index)=>[category,index]));
    const items=food?.items.filter(item=>(foodFilter==='all'||foodState(item)===foodFilter)&&
-    [item.name,item.category,item.id].some(value=>value.toLowerCase().includes(query)));
+    [item.name,item.category,item.id].some(value=>value.toLowerCase().includes(query)))
+    .sort((a,b)=>(categoryOrder.get(a.category)??categoryOrder.size)-(categoryOrder.get(b.category)??categoryOrder.size));
 
    return h('section',{'aria-labelledby':'food-heading'},
     h('div',{className:'kitchen-section-header'},h('div',null,h('h2',{id:'food-heading',tabIndex:-1},'Food & prices'),
@@ -238,11 +240,11 @@
      food&&!draft?h('button',{className:'primary',disabled:busy,onClick:()=>this.editFood()},'Add food item'):null),
     foodStatus?h('p',{className:'kitchen-feedback',role:'status'},foodStatus):null,
     food&&draft?this.foodForm(food,draft,busy||photoBusy):null,
-    food?h('div',{className:'panel kitchen-catalog'},
+    food&&!draft?h('div',{className:'kitchen-catalog'},
      h('div',{className:'kitchen-catalog-toolbar'},
       field('Search catalog','food-search',foodQuery,v=>this.setState({foodQuery:v}),{type:'search',placeholder:'Name, category, or menu code'}),
       select('Availability','food-filter',foodFilter,[['all','All items'],['Available','Available'],['Paused','Paused'],['Archived','Archived']],v=>this.setState({foodFilter:v}))),
-     items.length?h('ul',null,items.map(item=>this.foodRow(item,busy||Boolean(draft)))):h('p',{className:'kitchen-catalog-empty'},'No food items match your filters.')):null);
+     items.length?h('ul',{className:'kitchen-card-grid'},items.map(item=>this.foodRow(item,busy))):h('p',{className:'kitchen-catalog-empty'},'No food items match your filters.')):null);
   }
   openSection(section){
    this.setState({section,error:'',draft:null,foodStatus:'',settingsStatus:''},()=>{
@@ -261,8 +263,14 @@
   orderBoard(){
    const s=this.state,d=s.data,p=d.pickup;
    return h('section',{'aria-labelledby':'orders-heading'},h('h2',{id:'orders-heading',tabIndex:-1},'Orders'),
-     h('p',{role:'status'},p.acceptingOrders?'Order intake open':'Order intake paused',' · ',p.address||'Pickup address not configured',' · ',p.hours||'Hours not configured'),
-     h('p',null,'Notification queue: '+(d.notifications.map(n=>n.state+' '+n.count).join(' · ')||'Empty')),
+     h('div',{className:'kitchen-overview'},
+      h('div',{className:'panel kitchen-overview-card'},h('span',null,'Order intake'),
+       h('strong',{className:p.acceptingOrders?'intake-open':''},p.acceptingOrders?'Open':'Paused'),
+       h('small',{className:'muted'},p.address||'Pickup address not configured')),
+      h('div',{className:'panel kitchen-overview-card'},h('span',null,'Pickup hours'),
+       h('strong',null,p.hours||'Not configured')),
+      h('div',{className:'panel kitchen-overview-card'},h('span',null,'Notification queue'),
+       h('strong',null,d.notifications.find(n=>n.state==='pending')?.count||0),h('small',{className:'muted'},'Pending'))),
      h('form',{className:'panel kitchen-filters',onSubmit:e=>{e.preventDefault();this.load();}},field('Search order / session / invoice','kitchen-search',s.q,v=>this.setState({q:v}),{type:'search',maxLength:150}),select('Status','kitchen-status',s.status,[['active','Active queue'],['all','All history'],['awaiting_payment','Awaiting payment'],['paid','Paid'],['preparing','Preparing'],['ready','Ready'],['completed','Completed'],['cancelled','Cancelled'],['refunded','Refunded'],['exception','Exception']],v=>this.setState({status:v})),select('Channel','kitchen-source',s.source,[['all','All channels'],['web','Website'],['sms','SMS']],v=>this.setState({source:v})),h('button',{className:'primary',type:'submit',disabled:s.busy},'Apply filters')),
      h('div',{className:'kitchen-grid'},d.orders.length?d.orders.map(o=>this.order(o)):h('p',null,'No matching orders.')),
      h('div',{className:'kitchen-row'},h('button',{className:'secondary',disabled:s.busy||!d.offset,onClick:()=>this.load(Math.max(0,d.offset-d.limit))},'Previous'),h('span',null,'Showing '+(d.orders.length?d.offset+1:0)+'–'+(d.offset+d.orders.length)),h('button',{className:'secondary',disabled:s.busy||!d.hasMore,onClick:()=>this.load(d.offset+d.limit)},'Next')));
@@ -293,25 +301,39 @@
       item?' · '+item.name:r.order_id?' · '+r.order_id+' · '+r.before_value+' → '+r.after_value:'');
     }):h('p',null,'No audit records.')):null);
   }
+  brand(){
+   return h('a',{className:'kitchen-brand',href:'/', 'aria-label':'Ace Boudin Ball Express storefront'},
+    h('span',{className:'kitchen-brand-mark','aria-hidden':'true'},'A'),
+    h('span',null,'Ace Boudin Ball',h('small',null,'Express')));
+  }
   render(){
    const s=this.state,d=s.data;
    const error=s.error?h('p',{className:'error',role:'alert'},s.error):null;
-   if(!d)return h('main',{className:'wrap admin kitchen-dashboard kitchen-login'},h('h1',null,'Kitchen dashboard'),error,
+   if(!d)return h('main',{className:'kitchen-dashboard kitchen-login'},
+    this.brand(),h('h1',null,'Kitchen dashboard'),error,
     h('form',{className:'panel',onSubmit:e=>{e.preventDefault();this.load();}},
      field('Staff access token','admin-token',s.token,v=>this.setState({token:v}),{type:'password',autoComplete:'off',required:true,disabled:s.busy}),
-     h('button',{type:'submit',className:'primary',disabled:s.busy},'Load orders')));
+     h('button',{type:'submit',className:'primary',disabled:s.busy},'Load orders')),
+    h('a',{className:'admin-storefront-link',href:'/'},'View storefront'));
    const sections=d.actor.role==='manager'?navigation:navigation.slice(0,1);
-   return h('main',{className:'wrap admin kitchen-dashboard'},
-    h('header',{className:'kitchen-header'},h('div',null,h('h1',null,'Kitchen dashboard'),h('p',{className:'muted'},d.actor.id+' · '+d.actor.role)),
-     h('div',{className:'kitchen-row'},h('button',{className:'secondary',disabled:s.busy||s.photoBusy||Boolean(s.draft),onClick:()=>this.refreshSection()},'Refresh'),
-      h('button',{className:'secondary',disabled:s.busy||s.photoBusy,onClick:()=>this.logout()},'Sign out'))),
-    h('div',{className:'kitchen-workspace'},
+   return h('main',{className:'kitchen-dashboard kitchen-workspace'},
+    h('aside',{className:'kitchen-sidebar'},
+     this.brand(),
      h('nav',{className:'kitchen-navigation','aria-label':'Admin sections'},sections.map(([id,label])=>
       h('button',{key:id,type:'button',disabled:s.busy||s.photoBusy,'aria-current':s.section===id?'page':undefined,onClick:()=>this.openSection(id)},label))),
-     h('div',{className:'kitchen-content'},error,s.busy?h('p',{className:'muted',role:'status'},'Working…'):null,
-      h('div',{className:'kitchen-section-view',key:s.section},s.section==='orders'?this.orderBoard():d.actor.role!=='manager'?null:
-       s.section==='food'?this.foodEditor():s.section==='settings'?this.operatingSettings():
-       s.section==='windows'?(s.windows?this.pickupWindowEditor():h('h2',{id:'windows-heading',tabIndex:-1},'Pickup windows')):this.auditPanel()))));
+     h('div',{className:'kitchen-account'},h('span',{className:'kitchen-avatar','aria-hidden':'true'},d.actor.id.slice(0,1).toUpperCase()),
+      h('div',null,h('strong',null,d.actor.id),h('small',null,d.actor.role))),
+     h('div',{className:'kitchen-session-actions'},
+      h('a',{className:'admin-storefront-link',href:'/'},'View storefront'),
+      h('button',{type:'button',disabled:s.busy||s.photoBusy,onClick:()=>this.logout()},'Sign out'))),
+    h('div',{className:'kitchen-content'},
+     h('header',{className:'kitchen-header'},h('div',{className:'kitchen-header-copy'},h('h1',null,'Kitchen dashboard'),
+      this.props.demo?h('span',{className:'kitchen-demo'},'Demo mode'):null),
+      h('button',{className:'secondary',disabled:s.busy||s.photoBusy||Boolean(s.draft),onClick:()=>this.refreshSection()},'Refresh')),
+     error,
+     h('div',{className:'kitchen-section-view',key:s.section,'aria-busy':s.busy},s.section==='orders'?this.orderBoard():d.actor.role!=='manager'?null:
+      s.section==='food'?this.foodEditor():s.section==='settings'?this.operatingSettings():
+      s.section==='windows'?(s.windows?this.pickupWindowEditor():h('h2',{id:'windows-heading',tabIndex:-1},'Pickup windows')):this.auditPanel())));
   }
  }
  window.KitchenDashboard=KitchenDashboard;
