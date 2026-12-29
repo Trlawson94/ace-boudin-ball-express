@@ -319,7 +319,7 @@
 .kitchen-content :is(.kitchen-order,.kitchen-filters){margin-bottom:0}
 .kitchen-dashboard :is(.kitchen-filters,.kitchen-settings,.kitchen-food-form){max-width:none}
 .kitchen-dashboard :is(input,textarea,select,button,a):focus-visible{outline:2px solid var(--admin-accent);outline-offset:2px}
-.kitchen-dashboard textarea,.kitchen-dashboard .panel input:not([type=checkbox]),.kitchen-dashboard select{
+.kitchen-dashboard textarea,.kitchen-dashboard .panel input:not([type=checkbox]),.kitchen-catalog-toolbar input,.kitchen-dashboard select{
  border:1px solid #d8cec5;border-radius:8px;background:#fff;color:var(--ink);font:inherit;
 }
 .kitchen-dashboard textarea,.kitchen-food-form select,.kitchen-catalog-toolbar select{display:block;width:100%;min-height:44px;padding:9px}
@@ -386,6 +386,9 @@
  .kitchen-session-actions{grid-row:3;grid-column:1/-1;justify-content:flex-start;gap:16px;padding:0}
 }
 @media(max-width:480px){
+ .kitchen-header{flex-wrap:nowrap}
+ .kitchen-header-copy{gap:5px}
+ .kitchen-header .secondary{padding-inline:12px}
  .kitchen-photo-editor,.kitchen-food-fields{grid-template-columns:minmax(0,1fr)}
  .kitchen-photo-preview{width:min(100%,170px)}
  .kitchen-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
