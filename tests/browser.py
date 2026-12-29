@@ -42,6 +42,11 @@ with tempfile.TemporaryDirectory() as tmp:
         with sync_playwright() as p:
             browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH','/usr/bin/chromium'),args=['--no-sandbox'])
             for width,height in [(1440,900),(1006,694),(390,844),(320,740)]:
+                if width!=1440:
+                    # Keep published windows but give each viewport its own request-rate budget.
+                    server.terminate()
+                    server.wait(timeout=10)
+                    server=start_demo(tmp+'/orders.sqlite')
                 page=browser.new_page(viewport={'width':width,'height':height},reduced_motion='reduce'); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
                 page.goto('http://localhost:3137/')
                 expect(page.get_by_role('heading',name='Full Menu')).to_be_visible()
